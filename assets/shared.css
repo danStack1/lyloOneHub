@@ -1,0 +1,13 @@
+/* Shared base styles. Change rarely, and tell the team when you do. */
+:root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#8b92a5; --accent:#6c8cff; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+a { color:var(--accent); text-decoration:none; }
+a:hover { text-decoration:underline; }
+header.site { padding:1rem 2rem; border-bottom:1px solid #262a35; display:flex; gap:1.5rem; align-items:center; }
+header.site strong { margin-right:auto; }
+main { max-width:960px; margin:0 auto; padding:2rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1rem; }
+.card { background:var(--card); border-radius:12px; padding:1.5rem; display:block; color:inherit; border:1px solid #262a35; }
+.card:hover { border-color:var(--accent); text-decoration:none; }
+.card p { color:var(--muted); margin:.25rem 0 0; }
