@@ -1,0 +1,7 @@
+Date,Category,Name,Name with extra details,Time,Details,Start Date,End Date,Pax,Remarks,Driver Payout,Driver,Driver Details,Trip Status
+Mon–Fri,To school,Mira Vale,Mira Vale (Year 4),07:10,"Pickup at Lantern Court lobby, drop off at Cedarbridge Academy Gate A. 13-seat minibus.",2027-01-11,2027-03-12,3,IMPORTANT: Collect the signed handover sheet.,65,Arun Finch,Vehicle reference DEMO-01,Confirmed
+Mon–Fri,From school,Ivo Reed,Ivo Reed (Year 6),15:20,"Pickup at Cedarbridge Academy Gate B, drop off at Juniper Square. 7-seat van.",2027-01-11,2027-03-12,2,,48,Lina Moss,Vehicle reference DEMO-02,Confirmed
+Tue / Thu,Activity shuttle,Tess Rowan,Tess Rowan (Robotics Club),16:35,"Pickup at Brightwater School, drop off at Horizon Annex. 13-seat minibus.",2027-01-12,2027-03-11,8,Check the activity calendar before dispatch.,82,,,Pending
+Friday,Activity shuttle,Nico Fern,Nico Fern (Swim Club),14:00,"Pickup at Brightwater School, drop off at Willow Pool. Coach meets the group at ""Door 2"".",2027-01-15,2027-03-12,12,URGENT: Confirm the pool entrance with dispatch.,95,Lina Moss,Vehicle reference DEMO-02,Confirmed
+Monday,To school,Ada Wren,,07:30,"Pickup at Fernwalk Tower, drop off at Cedarbridge Academy Gate A.",2027-01-18,,1,,40,Arun Finch,Vehicle reference DEMO-01,On hold
+Wed / Fri,From school,Leo Ash,Leo Ash (Year 2),14:50,"Pickup at Brightwater School, drop off at Paperbark Court.",2027-01-13,2027-03-12,1,Use the sheltered waiting area.,45,,,Confirmed
