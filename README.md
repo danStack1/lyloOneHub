@@ -102,3 +102,22 @@ Every field under `mock_details` is hypothetical and has a local application nam
 `SCHOOL_TRIP_PROVIDER` defaults to `mock`, the only registered provider. A future adapter can implement `TripProvider.list_trips` and be registered in `build_provider`, or injected through `create_app(trip_provider=...)`. Keep any approved API base URL and authentication configuration server-side. Supply credentials through the deployment environment or a secret manager and keep local secret files in ignored paths. Flask serves only an explicit list of dashboard assets.
 
 Confirm the portal contract and authorisation method before registering a live adapter. See the [development roadmap](SCHOOL/ROADMAP.md).
+
+## Repository sections
+
+```
+index.html        Home page (links to each feature)
+assets/           Shared styles, change rarely
+MBS/              Collaborator 1 works only here
+SCHOOL/           Collaborator 2 works only here
+TOURISM/          Collaborator 3 works only here
+```
+
+## Working rules
+- Only edit files inside your own section folder. Commits stay isolated, so merge conflicts are rare.
+- Each folder has its own `index.html`, `style.css` and `script.js`. Use relative paths.
+- Touching `index.html` (root) or `assets/` affects everyone, so tell the team first.
+- Preview locally: `python3 -m http.server` then open http://localhost:8000
+
+## Live site
+Published with GitHub Pages from the `main` branch: https://danstack1.github.io/lyloOneHub/
