@@ -1,0 +1,14 @@
+# Local Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Server-side environment files and private configuration
+.env
+.env.*
+*.env
+*.env.*
+instance/
+secrets/
+credentials/

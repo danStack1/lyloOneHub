@@ -3,22 +3,276 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Feature 2 | LyloOneHub</title>
-  <link rel="stylesheet" href="../assets/shared.css">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; form-action 'none'; object-src 'none'">
+  <title>Upcoming Arrangements | School Ops</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="site">
-    <strong>LyloOneHub</strong>
-    <a href="../">Home</a>
-    <a href="../MBS/">MBS</a>
-    <a href="../SCHOOL/">SCHOOL</a>
-    <a href="../TOURISM/">TOURISM</a>
-  </header>
-  <main>
-    <h1>Feature 2 hihihihhhihi</h1>
-    <p>Build this page inside the <code>feature-2/</code> folder.</p>
-  </main>
+  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-bus" viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="12" rx="2"/><path d="M3 9h14M5 15v2m10-2v2M6 12h1m6 0h1M10 3v6M1 7v3m18-3v3"/></symbol>
+    <symbol id="icon-overview" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></symbol>
+    <symbol id="icon-calendar" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M6 3v3m8-3v3M3 8.5h14M6 12h1m3 0h1m3 0h1"/></symbol>
+    <symbol id="icon-table" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M3 8h14m-9 0v8.5m-5-4h14"/></symbol>
+    <symbol id="icon-users" viewBox="0 0 20 20"><circle cx="7" cy="6" r="2.5"/><path d="M2 16v-1a5 5 0 0 1 10 0v1m1-12a2.5 2.5 0 1 1 0 5m1 2a4 4 0 0 1 4 4v1"/></symbol>
+    <symbol id="icon-file" viewBox="0 0 20 20"><path d="M5 3h7l3 3v11H5zm7 0v4h3M8 10h4m-4 3h4"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 20 20"><path d="M8 3h4l.6 2 1.6.9 2-.5 2 3.1-1.4 1.5v1.9l1.4 1.4-2 3.2-2-.5-1.6.9-.6 2H8l-.6-2-1.6-.9-2 .5-2-3.2 1.4-1.4v-1.9L1.8 8.5l2-3.1 2 .5L7.4 5z"/><circle cx="10" cy="10.9" r="2.3"/></symbol>
+    <symbol id="icon-wallet" viewBox="0 0 20 20"><rect x="3" y="5" width="14" height="11" rx="2"/><path d="M3 7V5a1 1 0 0 1 1-1h10m3 5h-4a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h4"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 20 20"><path d="M10 3v9m-3-3 3 3 3-3m-9 4v3h12v-3"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
+    <symbol id="icon-warning" viewBox="0 0 20 20"><path d="M9 4a1.15 1.15 0 0 1 2 0l6 10.5a1.15 1.15 0 0 1-1 1.7H4a1.15 1.15 0 0 1-1-1.7zM10 8v3m0 2.4v.1"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><svg class="icon" aria-hidden="true"><use href="#icon-bus"></use></svg> <span>School Ops</span></div>
+      <nav aria-label="Workspace">
+        <p class="nav-label">Workspace</p>
+        <a class="nav-link" href="#overview"><svg class="icon" aria-hidden="true"><use href="#icon-overview"></use></svg> <span>Overview</span></a>
+        <a class="nav-link" href="#quotations"><svg class="icon" aria-hidden="true"><use href="#icon-file"></use></svg> <span>Quotations</span></a>
+        <a class="nav-link" href="#upcoming" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> <span>Upcoming</span></a>
+        <a class="nav-link" href="#ongoing"><svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg> <span>Ongoing</span></a>
+        <a class="nav-link" href="#daily-trips"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg> <span>Daily Trips</span></a>
+        <a class="nav-link" href="#drivers"><svg class="icon" aria-hidden="true"><use href="#icon-users"></use></svg> <span>Drivers</span></a>
+        <a class="nav-link" href="#financial-overview"><svg class="icon" aria-hidden="true"><use href="#icon-wallet"></use></svg> <span>Financial Overview</span></a>
+        <a class="nav-link" href="#settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg> <span>Settings</span></a>
+      </nav>
+      <p class="sidebar-footer">School Operations Hub</p>
+    </aside>
+
+    <main class="content">
+      <section id="arrangements" aria-labelledby="arrangement-heading">
+        <header class="page-heading">
+          <div>
+            <h1 id="arrangement-heading" tabindex="-1">Upcoming Arrangements</h1>
+            <p id="arrangement-description">Review school transportation schedules that are due to start.</p>
+          </div>
+          <span class="status-pill demo-label">Fictional data</span>
+        </header>
+
+        <dl class="summary-grid arrangement-summary" aria-label="Arrangement summary">
+          <div class="summary-card"><dt>Arrangements</dt><dd id="arrangement-total">0</dd></div>
+          <div class="summary-card"><dt>Assigned</dt><dd id="arrangement-assigned" class="complete-text">0</dd></div>
+          <div class="summary-card"><dt>Unassigned</dt><dd id="arrangement-unassigned" class="arrangement-warning">0</dd></div>
+        </dl>
+
+        <fieldset class="filters">
+          <legend class="visually-hidden">Filter arrangements</legend>
+          <label class="search-field">
+            <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <span class="visually-hidden">Search arrangements</span>
+            <input id="arrangement-search" type="search" placeholder="Search name, driver, location…" autocomplete="off">
+          </label>
+          <div class="filter-controls arrangement-filters">
+            <label class="field"><span class="visually-hidden">Recurring weekday</span><select id="arrangement-weekday"></select></label>
+            <label class="field"><span class="visually-hidden">Driver</span><select id="arrangement-driver"></select></label>
+            <label class="field"><span class="visually-hidden">Category</span><select id="arrangement-category"></select></label>
+          </div>
+        </fieldset>
+
+        <div class="arrangement-toolbar">
+          <label class="arrangement-unassigned-toggle">
+            <input type="checkbox" id="arrangement-unassigned-only"> Show unassigned drivers only
+          </label>
+          <div class="arrangement-views" role="group" aria-label="Viewing mode">
+            <button type="button" class="button" id="arrangement-table-view" aria-pressed="true">Table</button>
+            <button type="button" class="button" id="arrangement-compact-view" aria-pressed="false">Compact</button>
+          </div>
+        </div>
+
+        <div id="arrangement-table-panel" class="arrangement-table-panel" role="region" aria-label="Arrangements table, scroll for more columns" tabindex="0">
+          <table class="arrangement-table">
+            <caption class="visually-hidden">School transportation arrangements</caption>
+            <colgroup id="arrangement-cols"></colgroup>
+            <thead id="arrangement-head"></thead>
+            <tbody id="arrangement-rows"></tbody>
+          </table>
+        </div>
+        <ul id="arrangement-compact-panel" class="schedule-list" aria-label="Compact arrangements" hidden></ul>
+        <div id="arrangement-empty" class="empty-state" hidden>
+          <p class="empty-heading">No matching arrangements</p>
+          <p>Try a different search or change the filters.</p>
+        </div>
+        <div class="arrangement-result supporting-text">
+          <p id="arrangement-result" role="status"></p>
+          <p id="arrangement-scroll-hint">Scroll horizontally for more columns</p>
+        </div>
+      </section>
+
+      <section id="daily-trips" aria-labelledby="daily-heading" hidden>
+        <header class="page-heading">
+          <div>
+            <h1 id="daily-heading" tabindex="-1">Daily Trips</h1>
+            <p>Review school trips for a selected service date.</p>
+          </div>
+          <span class="status-pill demo-label">Mock data</span>
+        </header>
+
+        <dl class="summary-grid" aria-label="Daily trip summary">
+          <div class="summary-card"><dt>Total</dt><dd id="daily-total">0</dd></div>
+          <div class="summary-card"><dt>Pending</dt><dd id="daily-pending" class="pending-text">0</dd></div>
+          <div class="summary-card"><dt>Complete</dt><dd id="daily-complete" class="complete-text">0</dd></div>
+          <div class="summary-card"><dt>Void</dt><dd id="daily-void" class="void-text">0</dd></div>
+        </dl>
+
+        <form id="daily-date-form" class="import-bar daily-date-bar">
+          <div class="daily-date-controls">
+            <label class="field" for="daily-date">Trip date</label>
+            <input type="date" id="daily-date" required aria-describedby="daily-date-hint">
+            <button class="button primary" type="submit">Refresh Trips</button>
+          </div>
+          <p id="daily-date-hint" class="supporting-text">Sample trips are available 9–11 Dec 2026.</p>
+        </form>
+
+        <section aria-label="Daily trip records">
+          <fieldset id="daily-filters" class="filters" disabled>
+            <legend class="visually-hidden">Search and filter daily trips</legend>
+            <label class="search-field">
+              <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+              <span class="visually-hidden">Search daily trips</span>
+              <input id="daily-search" type="search" placeholder="Search trips…" autocomplete="off">
+            </label>
+            <div class="filter-controls daily-filter-controls">
+              <label class="field">
+                <span class="visually-hidden">Pickup time</span>
+                <select id="daily-period">
+                  <option value="">All pickup times</option>
+                  <option value="am">AM</option>
+                  <option value="pm">PM</option>
+                  <option value="unavailable">Time unavailable</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="visually-hidden">Trip status</span>
+                <select id="daily-status"><option value="">All statuses</option></select>
+              </label>
+            </div>
+          </fieldset>
+          <p id="daily-matching" class="results-meta" role="status" hidden></p>
+          <div id="daily-state" class="empty-state" role="status">
+            <p id="daily-state-heading" class="empty-heading">Choose a trip date</p>
+            <p id="daily-state-message">Refresh Trips retrieves the selected date.</p>
+          </div>
+          <ul id="daily-list" class="schedule-list" aria-label="Trips for the selected date" hidden></ul>
+        </section>
+        <noscript><p>Enable JavaScript to load Daily Trips.</p></noscript>
+      </section>
+
+      <section id="master-schedule" aria-labelledby="schedule-heading" hidden>
+        <header class="page-heading">
+          <div>
+            <h1 id="schedule-heading" tabindex="-1">Master Schedule</h1>
+            <p>Manage recurring school transportation arrangements.</p>
+          </div>
+          <a class="button secondary" href="sample-schedule.csv" download><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg> Download sample CSV</a>
+        </header>
+
+        <dl class="summary-grid" aria-label="Schedule summary">
+          <div class="summary-card"><dt>Total Records</dt><dd id="total-count">0</dd></div>
+          <div class="summary-card"><dt>Pending</dt><dd id="pending-count" class="pending-text">0</dd></div>
+          <div class="summary-card"><dt>Complete</dt><dd id="complete-count" class="complete-text">0</dd></div>
+          <div class="summary-card"><dt>Void</dt><dd id="void-count" class="void-text">0</dd></div>
+        </dl>
+
+        <section class="import-panel" aria-label="Spreadsheet import">
+          <div class="import-bar">
+            <div class="file-info">
+              <span class="file-icon"><svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg></span>
+              <div>
+                <p id="import-filename" class="filename">No spreadsheet imported</p>
+                <p id="record-count" class="supporting-text" role="status">0 records imported</p>
+              </div>
+            </div>
+            <div class="import-actions">
+              <button class="button quiet" id="clear-schedule" type="button" hidden>Clear schedule</button>
+              <input class="visually-hidden" type="file" id="schedule-file" accept=".xlsx,.csv" aria-describedby="import-help">
+              <label class="button primary" for="schedule-file">Import file</label>
+            </div>
+          </div>
+          <p id="import-help" class="visually-hidden">Choose an Excel (.xlsx) or CSV file. Records stay in this tab and clear when you reload.</p>
+          <p id="import-message" class="import-message" role="status"></p>
+          <label id="sheet-control" class="field worksheet" hidden>
+            Worksheet
+            <select id="worksheet"></select>
+          </label>
+          <details id="column-mapping" class="column-mapping" hidden>
+            <summary>Map columns <span id="mapping-status"></span></summary>
+            <p id="mapping-intro">Match schedule fields to their source columns. All source columns remain available under Original spreadsheet fields.</p>
+            <ul id="mapping-issues" class="mapping-issues" hidden></ul>
+            <div id="mapping-fields" class="mapping-fields"></div>
+            <div class="mapping-actions">
+              <button id="confirm-mapping" class="button primary" type="button">Apply mapping</button>
+              <button id="cancel-mapping" class="button secondary" type="button">Cancel</button>
+            </div>
+          </details>
+        </section>
+
+        <section aria-label="Schedule records">
+          <fieldset id="filters" class="filters" disabled>
+            <legend class="visually-hidden">Search, filter and sort schedule records</legend>
+            <label class="search-field">
+              <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+              <span class="visually-hidden">Search schedule</span>
+              <input id="schedule-search" type="search" placeholder="Search schedule…" autocomplete="off">
+            </label>
+            <div class="filter-controls">
+              <label class="field"><span class="visually-hidden">Trip status</span><select id="status-filter"><option value="">All statuses</option></select></label>
+              <label class="field"><span class="visually-hidden">Category</span><select id="category-filter"><option value="">All categories</option></select></label>
+              <label class="field"><span class="visually-hidden">Driver</span><select id="driver-filter"><option value="">All drivers</option></select></label>
+              <label class="field"><span class="visually-hidden">Sort records</span><select id="schedule-sort">
+                <option value="">Sort by source order</option>
+                <option value="category:1">Category (A–Z)</option><option value="category:-1">Category (Z–A)</option>
+                <option value="driver:1">Driver (A–Z)</option><option value="driver:-1">Driver (Z–A)</option>
+                <option value="status:1">Trip status (A–Z)</option><option value="status:-1">Trip status (Z–A)</option>
+              </select></label>
+            </div>
+          </fieldset>
+          <div class="results-meta" id="results-meta" hidden>
+            <p id="matching-count" role="status" hidden></p>
+            <p id="assignment-count" class="assignment-count" hidden></p>
+          </div>
+          <ul class="schedule-list" id="schedule-list" aria-label="Imported trips" hidden></ul>
+          <div id="empty-state" class="empty-state">
+            <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg></span>
+            <p id="empty-heading" class="empty-heading">No schedule imported</p>
+            <p id="empty-message">Choose an Excel (.xlsx) or CSV file to view trips.</p>
+          </div>
+          <div class="pagination" id="pagination" hidden>
+            <button id="previous-page" class="button secondary" type="button">Previous</button>
+            <span id="page-count" role="status"></span>
+            <button id="next-page" class="button secondary" type="button">Next</button>
+          </div>
+        </section>
+        <noscript><p>Enable JavaScript to import and view the schedule.</p></noscript>
+      </section>
+
+      <section id="settings" aria-labelledby="settings-heading" hidden>
+        <header class="page-heading">
+          <div>
+            <h1 id="settings-heading" tabindex="-1">Settings</h1>
+            <p>Access the existing spreadsheet tools.</p>
+          </div>
+        </header>
+        <div class="placeholder">
+          <a class="button secondary" href="#master-schedule"><svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg> Master Schedule spreadsheet import</a>
+        </div>
+      </section>
+
+      <section id="placeholder-page" aria-labelledby="placeholder-heading" hidden>
+        <header class="page-heading">
+          <h1 id="placeholder-heading" tabindex="-1"></h1>
+        </header>
+        <div class="placeholder">This feature will be available in a later development phase.</div>
+      </section>
+    </main>
+  </div>
+  <script src="vendor/xlsx.mini.min.js"></script>
+  <script src="schedule-import.js"></script>
+  <script src="schedule-mapping.js"></script>
+  <script src="dashboard-ui.js"></script>
+  <script src="daily-trips.js"></script>
+  <script src="arrangement-data.js"></script>
+  <script src="arrangements.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
