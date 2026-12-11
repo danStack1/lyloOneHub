@@ -99,27 +99,34 @@
         </div>
       </section>
 
-      <section id="daily-trips" aria-labelledby="daily-heading" hidden>
+      <section id="daily-trips" aria-labelledby="daily-heading" data-trip-mode="mock" data-trip-date="2026-12-10" hidden>
         <header class="page-heading">
           <div>
             <h1 id="daily-heading" tabindex="-1">Daily Trips</h1>
             <p>Review school trips for a selected service date.</p>
           </div>
-          <span class="status-pill demo-label">Mock data</span>
+          <span id="daily-mode" class="status-pill demo-label">Mock data</span>
         </header>
 
-        <dl class="summary-grid" aria-label="Daily trip summary">
+        <dl id="daily-summary" class="summary-grid" aria-label="Daily trip summary">
           <div class="summary-card"><dt>Total</dt><dd id="daily-total">0</dd></div>
           <div class="summary-card"><dt>Pending</dt><dd id="daily-pending" class="pending-text">0</dd></div>
           <div class="summary-card"><dt>Complete</dt><dd id="daily-complete" class="complete-text">0</dd></div>
           <div class="summary-card"><dt>Void</dt><dd id="daily-void" class="void-text">0</dd></div>
+          <div class="summary-card"><dt>Cancelled</dt><dd id="daily-cancelled" class="void-text">0</dd></div>
+          <div class="summary-card" id="daily-other-card" hidden><dt>Other / Unknown</dt><dd id="daily-other">0</dd></div>
         </dl>
+
+        <details id="daily-status-breakdown" class="daily-status-breakdown" hidden>
+          <summary>Trip status breakdown</summary>
+          <dl id="daily-source-statuses"></dl>
+        </details>
 
         <form id="daily-date-form" class="import-bar daily-date-bar">
           <div class="daily-date-controls">
             <label class="field" for="daily-date">Trip date</label>
-            <input type="date" id="daily-date" required aria-describedby="daily-date-hint">
-            <button class="button primary" type="submit">Refresh Trips</button>
+            <input type="date" id="daily-date" lang="en-SG" required aria-describedby="daily-date-hint">
+            <button class="button primary" id="daily-retrieve-button" type="submit">Retrieve Trips</button>
           </div>
           <p id="daily-date-hint" class="supporting-text">Sample trips are available 9–11 Dec 2026.</p>
         </form>
@@ -146,14 +153,55 @@
                 <span class="visually-hidden">Trip status</span>
                 <select id="daily-status"><option value="">All statuses</option></select>
               </label>
+              <label class="field">
+                <span class="visually-hidden">Driver information</span>
+                <select id="daily-driver">
+                  <option value="">All drivers</option>
+                  <option value="missing">Driver information missing</option>
+                  <option value="present">Driver name available</option>
+                </select>
+              </label>
             </div>
           </fieldset>
+          <div id="daily-retrieval" class="daily-retrieval" hidden>
+            <p id="daily-retrieval-summary" role="status"></p>
+            <details id="daily-validation" hidden>
+              <summary>Validation warnings</summary>
+              <ul id="daily-warnings"></ul>
+            </details>
+          </div>
+          <div id="daily-remarks-toolbar" class="daily-remarks-toolbar" hidden>
+            <div class="daily-remarks-actions">
+              <button type="button" class="button primary" id="daily-save-remarks" disabled>Save Changes</button>
+              <button type="button" class="button secondary" id="daily-discard-remarks" disabled>Discard Changes</button>
+              <span class="supporting-text" id="daily-unsaved-remarks" role="status">0 unsaved remarks</span>
+            </div>
+            <div class="arrangement-views" role="group" aria-label="Daily Trips viewing mode">
+              <button type="button" class="button" id="daily-table-view" aria-pressed="true">Table</button>
+              <button type="button" class="button" id="daily-compact-view" aria-pressed="false">Compact</button>
+            </div>
+            <p id="daily-remarks-message" class="daily-remarks-message" role="status"></p>
+          </div>
           <p id="daily-matching" class="results-meta" role="status" hidden></p>
           <div id="daily-state" class="empty-state" role="status">
             <p id="daily-state-heading" class="empty-heading">Choose a trip date</p>
-            <p id="daily-state-message">Refresh Trips retrieves the selected date.</p>
+            <p id="daily-state-message">Retrieve Trips loads the selected date.</p>
           </div>
-          <ul id="daily-list" class="schedule-list" aria-label="Trips for the selected date" hidden></ul>
+          <div id="daily-table-panel" class="daily-table-panel" role="region" aria-label="Trips for the selected date" tabindex="0" hidden>
+            <table class="daily-table">
+              <caption class="visually-hidden">Trips for the selected date</caption>
+              <thead><tr>
+                <th scope="col">Pickup time</th>
+                <th scope="col">Customer / project</th>
+                <th scope="col">Driver</th>
+                <th scope="col">Trip status</th>
+                <th scope="col">Portal Remarks</th>
+                <th scope="col">Internal Remarks</th>
+              </tr></thead>
+              <tbody id="daily-list"></tbody>
+            </table>
+          </div>
+          <ul id="daily-compact-panel" class="schedule-list" aria-label="Compact daily trips" hidden></ul>
         </section>
         <noscript><p>Enable JavaScript to load Daily Trips.</p></noscript>
       </section>
@@ -270,6 +318,7 @@
   <script src="schedule-import.js"></script>
   <script src="schedule-mapping.js"></script>
   <script src="dashboard-ui.js"></script>
+  <script src="trip-remarks.js"></script>
   <script src="daily-trips.js"></script>
   <script src="arrangement-data.js"></script>
   <script src="arrangements.js"></script>

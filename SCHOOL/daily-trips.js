@@ -8,104 +8,157 @@
   const search = get("daily-search");
   const periodFilter = get("daily-period");
   const statusFilter = get("daily-status");
+  const driverFilter = get("daily-driver");
   const list = get("daily-list");
+  const tablePanel = get("daily-table-panel");
+  const retrieval = get("daily-retrieval");
+  const page = get("daily-trips");
+  const { tripMode: mode, tripDate: initialDate, tripEndDate } = page.dataset;
+  const compactPanel = get("daily-compact-panel");
+  const remarksToolbar = get("daily-remarks-toolbar");
+  const tableButton = get("daily-table-view");
+  const compactButton = get("daily-compact-view");
+  const notes = createTripRemarks({ render: renderTrips });
+  const retrieveButton = get("daily-retrieve-button");
+  const statusBreakdown = get("daily-status-breakdown");
+  const dailyStatusLabels = { pending: "Pending", complete: "Complete", void: "Void", cancelled: "Cancelled" };
+  const dailyStatusKinds = [...statusKinds, "cancelled", "other"];
+  const statusAliases = new Map([
+    ["completed", "complete"],
+    ["cancelled", "cancelled"],
+    ["canceled", "cancelled"],
+    // Confirmed portal codes. Other codes stay visible under Other / Unknown.
+    ["trip_status_completed", "complete"],
+    ["trip_status_cancelled", "cancelled"]
+  ]);
+  const dateDisplay = new Intl.DateTimeFormat("en-SG", {
+    timeZone: "Asia/Singapore", day: "numeric", month: "short", year: "numeric"
+  });
   const expanded = new Set();
 
   let records = [];
   let activeRequest = null;
   let state = "idle";
+  let view = "table";
+  let selectedDate = initialDate;
 
-  // A fixture date gives local testers a populated view on first launch.
-  dateField.value = "2026-12-10";
+  dateField.value = initialDate;
+  if (mode === "live") {
+    dateField.min = initialDate;
+    dateField.max = tripEndDate || initialDate;
+    get("daily-mode").textContent = "Live portal data";
+    get("daily-mode").classList.add("daily-live-mode");
+  }
 
-  const text = (value) => typeof value === "string" || typeof value === "number" ? String(value) : "";
+  function formatDate(iso) {
+    return iso ? dateDisplay.format(new Date(iso + "T00:00:00Z")) : "—";
+  }
+
+  function showDateHint() {
+    const date = formatDate(dateField.value);
+    get("daily-date-hint").textContent = mode === "live"
+      ? `Selected · ${date}. Approved · ${formatDate(initialDate)}${tripEndDate && tripEndDate !== initialDate ? ` – ${formatDate(tripEndDate)}` : ""}`
+      : `Selected · ${date}. Sample trips are available 9–11 Dec 2026.`;
+  }
+
+  showDateHint();
 
   function tripView(record) {
-    // Only the mock scheduling field determines pickup time and AM/PM.
-    const mock = record.mock_details ?? {};
-    const time = text(mock.scheduled_pickup_time);
-    const scheduled = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
-    const trip = {
-      id: text(record.id),
-      name: text(record.customer_details?.name),
-      vertical: text(record.business_vertical),
-      category: text(record.category),
-      tier: text(record.car_service_tier),
-      created: text(record.created_at),
-      date: text(mock.trip_date),
-      status: text(mock.trip_status),
-      driver: text(mock.driver_name),
-      time: scheduled ? time : "",
-      period: scheduled ? (Number(time.slice(0, 2)) < 12 ? "am" : "pm") : "unavailable",
-      pickup: text(mock.pickup_location),
-      dropoff: text(mock.dropoff_location),
-      warnings: Array.isArray(mock.operational_warnings) ? mock.operational_warnings.map(text).filter(Boolean) : []
+    // Accept explicit AM/PM labels from live data. Only the fixture has a
+    // confirmed HH:mm convention, so leave any other live format unclassified.
+    const pickup = record.pickup_time ?? "";
+    const marker = /^\d{1,2}:[0-5]\d\s*(am|pm)$/i.exec(pickup.trim())?.[1]?.toLowerCase();
+    const hasMockTime = mode === "mock" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pickup);
+    const period = marker || (hasMockTime ? (Number(pickup.slice(0, 2)) < 12 ? "am" : "pm") : "unavailable");
+    return {
+      ...record,
+      period,
+      driverMissing: !record.driver_name?.trim(),
+      searchText: Object.entries(record)
+        .filter(([key, value]) => key !== "internal_remark" && typeof value === "string")
+        .map(([, value]) => value).join("\n").toLowerCase()
     };
-    trip.searchText = Object.values(trip).flat().join("\n").toLowerCase();
-    return trip;
   }
 
   async function fetchTrips(date, signal) {
-    const rows = [];
-    const pageSize = 20;
-    let expectedTotal;
-
-    // Read every page before replacing the list so filters and counts cover the whole date.
-    for (let pageNumber = 1; ; pageNumber++) {
-      const response = await fetch("/api/school/trips", {
-        method: "POST",
-        mode: "same-origin",
-        credentials: "omit",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        signal,
-        body: JSON.stringify({
-          business_vertical: ["school"],
-          display_swat_trip: false,
-          end_date: date,
-          location_violation_only: false,
-          pageNumber,
-          pageSize,
-          start_date: date,
-          urgent_only: false
-        })
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error || `The local service returned HTTP ${response.status}.`);
-      const { lists, pagination } = payload?.data ?? {};
-      if (!Array.isArray(lists) || !Number.isInteger(pagination?.total) ||
-          pagination.total < 0 || pagination.pageNumber !== pageNumber ||
-          pagination.pageSize !== pageSize || typeof pagination.hasNextPage !== "boolean") {
-        throw new Error("The local service returned an invalid trip page.");
-      }
-
-      expectedTotal ??= pagination.total;
-      rows.push(...lists);
-      if (pagination.total !== expectedTotal || rows.length > expectedTotal ||
-          pagination.hasNextPage !== (rows.length < expectedTotal) ||
-          (pagination.hasNextPage && lists.length === 0)) {
-        throw new Error("The trip pages did not match the total. Try refreshing.");
-      }
-      if (!pagination.hasNextPage) return rows.map(tripView);
+    const query = new URLSearchParams({ date });
+    const response = await fetch(`/api/school/trips?${query}`, {
+      mode: "same-origin",
+      credentials: "omit",
+      cache: "no-store",
+      signal
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(payload?.error || `The local service returned HTTP ${response.status}.`);
     }
+
+    const { records: trips, retrieval: report } = payload ?? {};
+    const count = (value) => Number.isInteger(value) && value >= 0;
+    if (payload?.mode !== mode || payload.date !== date ||
+        !Array.isArray(trips) || trips.some((trip) => !trip || typeof trip.trip_id !== "string" ||
+          Object.values(trip).some((value) => value !== null && typeof value !== "string")) ||
+        typeof report?.complete !== "boolean" || !count(report.retrieved_records) ||
+        report.unique_records !== trips.length || report.retrieved_records < trips.length ||
+        (report.expected_records !== null && !count(report.expected_records)) ||
+        (report.complete && report.expected_records !== trips.length) ||
+        !Array.isArray(report.warnings) || report.warnings.some((warning) => typeof warning !== "string")) {
+      throw new Error("The local service returned invalid trip data.");
+    }
+    const permissions = payload.internal_remarks;
+    const canEdit = permissions?.editable === true && Number.isInteger(permissions.max_length)
+      && permissions.max_length > 0 && report.complete;
+    return {
+      trips: trips.map(tripView), report,
+      remarks: { editable: canEdit, max_length: permissions?.max_length,
+        message: typeof permissions?.message === "string" ? permissions.message : "" }
+    };
+  }
+
+  function showRetrieval(report) {
+    const expected = report.expected_records?.toLocaleString() ?? "unknown";
+    const outcome = report.complete ? "Complete retrieval" : "Incomplete retrieval";
+    get("daily-retrieval-summary").textContent =
+      `${outcome} · ${report.retrieved_records.toLocaleString()} received · ${report.unique_records.toLocaleString()} unique · ${expected} expected`;
+    const validation = get("daily-validation");
+    validation.hidden = report.warnings.length === 0;
+    validation.open = !report.complete;
+    get("daily-warnings").replaceChildren(...report.warnings.map((warning) => element("li", warning)));
+    retrieval.classList.toggle("daily-incomplete", !report.complete);
+    retrieval.hidden = false;
+  }
+
+  function dailyStatusKind(value) {
+    return statusKind(value) || statusAliases.get(value.trim().toLowerCase()) || "other";
   }
 
   function filterStatus(trip) {
-    const status = trip.status.trim().toLowerCase();
+    const raw = trip.trip_status ?? "";
+    const kind = dailyStatusKind(raw);
+    if (kind !== "other") return `group:${kind}`;
+    const status = raw.trim().toLowerCase();
     return status ? `status:${status}` : "missing";
   }
 
   function updateControls() {
-    const totals = { pending: 0, complete: 0, void: 0 };
+    const totals = Object.fromEntries(dailyStatusKinds.map((kind) => [kind, 0]));
     const statuses = new Map();
+    const sourceCounts = new Map();
     for (const trip of records) {
-      const kind = statusKind(trip.status);
-      if (kind) totals[kind]++;
+      const raw = trip.trip_status?.trim() ? trip.trip_status : null;
+      const kind = dailyStatusKind(raw ?? "");
+      totals[kind]++;
+      sourceCounts.set(raw, (sourceCounts.get(raw) ?? 0) + 1);
       const key = filterStatus(trip);
-      if (!statuses.has(key)) statuses.set(key, trip.status.trim() || "No status");
+      if (!statuses.has(key)) statuses.set(key, dailyStatusLabels[kind] ?? raw?.trim() ?? "No status");
     }
     get("daily-total").textContent = records.length.toLocaleString();
-    for (const kind of statusKinds) get(`daily-${kind}`).textContent = totals[kind].toLocaleString();
+    for (const kind of dailyStatusKinds) get(`daily-${kind}`).textContent = totals[kind].toLocaleString();
+    get("daily-other-card").hidden = totals.other === 0;
+    statusBreakdown.hidden = records.length === 0;
+    get("daily-source-statuses").replaceChildren(...[...sourceCounts].map(([raw, total]) =>
+      detailItem(raw ?? "Missing status", total.toLocaleString())
+    ));
 
     const selected = statusFilter.value;
     statusFilter.replaceChildren(new Option("All statuses", ""));
@@ -125,52 +178,30 @@
   function drawDetails(trip, target) {
     const details = element("dl", undefined, "detail-grid");
     for (const [label, value] of [
-      ["Trip ID", trip.id], ["Category", trip.category], ["Service tier", trip.tier],
-      ["Trip date", trip.date], ["Scheduled pickup", trip.time || "Unavailable"], ["Created at", trip.created],
-      ["Driver", trip.driver || "Unassigned"], ["Pickup location", trip.pickup], ["Drop-off location", trip.dropoff]
+      ["Trip ID", trip.trip_id], ["Category", trip.category], ["Vehicle type", trip.vehicle_type],
+      ["Order reference", trip.order_id], ["Project reference", trip.project_id], ["Project name", trip.project_name],
+      ["Pickup location", trip.first_location], ["Drop-off location", trip.dropoff_location],
+      ["Driver payout", trip.driver_payout], ["Trip price", trip.trip_price]
     ]) {
-      details.append(detailItem(label, value));
-    }
-    if (trip.warnings.length) {
-      const warning = element("div");
-      const warnings = element("ul", undefined, "daily-warnings");
-      warnings.append(...trip.warnings.map((message) => element("li", message)));
-      const description = element("dd");
-      description.append(warnings);
-      warning.append(element("dt", "Operational warnings"), description);
-      details.append(warning);
+      details.append(detailItem(label, value ?? ""));
     }
     target.append(details);
   }
 
-  function tripRow(trip, index) {
-    const item = element("li", undefined, "trip-record");
-    const button = element("button", undefined, "trip-row");
-    const details = element("div", undefined, "trip-details");
-    details.id = `daily-trip-details-${index}`;
-    button.type = "button";
+  function statusBadge(trip) {
+    const pill = statusPill(trip.trip_status ?? "");
+    const kind = dailyStatusKind(trip.trip_status ?? "");
+    if (kind !== "other") pill.classList.add(`status-${kind}`);
+    return pill;
+  }
+
+  function bindDetails(trip, button, details, target) {
     button.setAttribute("aria-controls", details.id);
-
-    const identity = element("span");
-    const meta = element("span", undefined, "trip-meta");
-    const driver = trip.driver || "Unassigned";
-    meta.append(element("span", trip.category || trip.tier || "School trip"),
-      element("span", driver, trip.driver ? "" : "unassigned"));
-    identity.append(element("span", trip.name || trip.id || "School trip", "trip-name"), meta);
-
-    const warning = element("span", undefined, "trip-warning");
-    if (trip.warnings.length) {
-      warning.title = trip.warnings.join("\n");
-      warning.append(icon("warning"), element("span", "Operational warning", "visually-hidden"));
-    }
-    button.append(element("span", trip.time || "—", "trip-time"), identity,
-      warning, statusPill(trip.status), icon("chevron", "trip-chevron"));
-
     function showExpansion() {
       const open = expanded.has(trip);
       details.hidden = !open;
       button.setAttribute("aria-expanded", String(open));
-      if (open && !details.firstChild) drawDetails(trip, details);
+      if (open && !target.firstChild) drawDetails(trip, target);
     }
     button.addEventListener("click", () => {
       if (expanded.has(trip)) expanded.delete(trip);
@@ -178,56 +209,145 @@
       showExpansion();
     });
     showExpansion();
-    item.append(button, details);
-    return item;
+  }
+
+  function appendTrip(trip, index, fragment) {
+    const row = element("tr", undefined, "daily-trip-row");
+    const button = element("button", undefined, "daily-trip-toggle");
+    const name = trip.customer_name || trip.project_name || trip.trip_id;
+    button.type = "button";
+    button.append(element("span", name), icon("chevron", "trip-chevron"));
+    const nameCell = element("td");
+    nameCell.append(button);
+    const driverCell = element("td", trip.driverMissing ? "Driver information missing" : trip.driver_name,
+      trip.driverMissing ? "daily-driver-missing" : "");
+    const statusCell = element("td");
+    statusCell.append(statusBadge(trip));
+    const portalCell = element("td");
+    portalCell.append(element("span", trip.operational_remarks || "—", "daily-remark-value"));
+    const internalCell = element("td");
+    internalCell.append(notes.field(trip));
+    row.append(element("td", trip.pickup_time || "—", "trip-time"), nameCell, driverCell, statusCell, portalCell, internalCell);
+
+    const details = element("tr");
+    details.id = `daily-trip-details-${index}`;
+    const detailCell = element("td");
+    detailCell.colSpan = 6;
+    details.append(detailCell);
+    bindDetails(trip, button, details, detailCell);
+    fragment.append(row, details);
+  }
+
+  function appendCompactTrip(trip, index, fragment) {
+    const item = element("li", undefined, "trip-record");
+    const button = element("button", undefined, "trip-row daily-compact-toggle");
+    button.type = "button";
+    const identity = element("span");
+    identity.append(
+      element("span", trip.customer_name || trip.project_name || trip.trip_id, "trip-name"),
+      element("span", trip.driverMissing ? "Driver information missing" : trip.driver_name, "trip-meta"),
+    );
+    button.append(element("span", trip.pickup_time || "—", "trip-time"),
+      identity, statusBadge(trip), icon("chevron", "trip-chevron"));
+
+    const remarks = element("div", undefined, "daily-compact-notes");
+    const portal = element("div");
+    portal.append(element("strong", "Portal Remarks"), element("span", trip.operational_remarks || "—", "daily-remark-value"));
+    const internal = element("div");
+    internal.append(element("strong", "Internal Remarks"), notes.field(trip));
+    remarks.append(portal, internal);
+    const details = element("div", undefined, "trip-details");
+    details.id = `daily-compact-details-${index}`;
+    bindDetails(trip, button, details, details);
+    item.append(button, remarks, details);
+    fragment.append(item);
   }
 
   function renderTrips() {
     const query = search.value.trim().toLowerCase();
-    const matches = records.filter((trip) => trip.searchText.includes(query) &&
+    const matches = records.filter((trip) => (trip.searchText.includes(query) || notes.value(trip).toLowerCase().includes(query)) &&
       (!periodFilter.value || trip.period === periodFilter.value) &&
-      (!statusFilter.value || filterStatus(trip) === statusFilter.value));
-    list.replaceChildren(...matches.map(tripRow));
-    list.hidden = matches.length === 0;
+      (!statusFilter.value || filterStatus(trip) === statusFilter.value) &&
+      (!driverFilter.value || trip.driverMissing === (driverFilter.value === "missing")));
+    const fragment = document.createDocumentFragment();
+    const table = view === "table";
+    matches.forEach((trip, index) => (table ? appendTrip : appendCompactTrip)(trip, index, fragment));
+    list.replaceChildren();
+    compactPanel.replaceChildren();
+    (table ? list : compactPanel).append(fragment);
+    tablePanel.hidden = !table || matches.length === 0;
+    compactPanel.hidden = table || matches.length === 0;
+    tableButton.setAttribute("aria-pressed", String(table));
+    compactButton.setAttribute("aria-pressed", String(!table));
 
     const matching = get("daily-matching");
     matching.hidden = matches.length === records.length;
-    matching.textContent = `${matches.length.toLocaleString()} of ${records.length.toLocaleString()} trips match`;
+    matching.textContent = `${matches.length.toLocaleString()} of ${records.length.toLocaleString()} retrieved trips match`;
 
     get("daily-state").hidden = matches.length > 0;
-    if (!records.length) showState("No trips for this date", "Choose another date and refresh.");
+    if (!records.length) showState("No trips for this date", "Choose another date and retrieve trips.");
     else if (!matches.length) showState("No matching trips", "Try a different search or filter.");
   }
 
-  async function loadTrips() {
+  function hideTrips() {
+    tablePanel.hidden = true;
+    compactPanel.hidden = true;
+    remarksToolbar.hidden = true;
+    list.replaceChildren();
+    compactPanel.replaceChildren();
+  }
+
+  function resetTrips() {
     activeRequest?.abort();
+    activeRequest = null;
+    retrieveButton.disabled = false;
+    state = "idle";
+    records = [];
+    expanded.clear();
+    retrieval.hidden = true;
+    hideTrips();
+    notes.setSchedule("");
+    get("daily-matching").hidden = true;
+    updateControls();
+    showDateHint();
+    showState("Ready to retrieve trips", "Select Retrieve Trips to load the displayed date.");
+  }
+
+  async function loadTrips() {
+    if (!notes.allowLeaving()) return;
+    activeRequest?.abort();
+    retrieval.hidden = true;
+    notes.setSchedule("");
     if (!dateField.value) {
       dateField.reportValidity();
       records = [];
       state = "idle";
       updateControls();
-      list.hidden = true;
-      list.replaceChildren();
+      hideTrips();
       get("daily-matching").hidden = true;
-      showState("Choose a trip date", "Refresh Trips retrieves the selected date.");
+      showState("Choose a trip date", "Retrieve Trips loads the selected date.");
       return;
     }
 
     const request = new AbortController();
     activeRequest = request;
     state = "loading";
+    retrieveButton.disabled = true;
     filters.disabled = true;
-    list.hidden = true;
-    list.replaceChildren();
+    hideTrips();
     get("daily-matching").hidden = true;
     expanded.clear();
-    for (const kind of ["total", ...statusKinds]) get(`daily-${kind}`).textContent = "—";
-    showState("Loading trips…", `Retrieving all trips for ${dateField.value}.`);
+    statusBreakdown.hidden = true;
+    for (const kind of ["total", ...dailyStatusKinds]) get(`daily-${kind}`).textContent = "—";
+    showState("Loading trips…", `Retrieving trips for ${formatDate(dateField.value)}.`);
 
     try {
-      const loaded = await fetchTrips(dateField.value, request.signal);
+      const { trips, report, remarks } = await fetchTrips(dateField.value, request.signal);
       if (request.signal.aborted) return;
-      records = loaded;
+      records = trips;
+      notes.setSchedule(dateField.value, remarks);
+      remarksToolbar.hidden = records.length === 0;
+      showRetrieval(report);
       state = "ready";
       updateControls();
       renderTrips();
@@ -237,9 +357,14 @@
       state = "error";
       updateControls();
       const message = error instanceof TypeError
-        ? "Check that the local Flask server is running, then refresh."
+        ? "The local School Ops server is unavailable. Restart it, then select Retrieve Trips."
         : error.message;
       showState("Could not load trips", message, true);
+    } finally {
+      if (activeRequest === request) {
+        activeRequest = null;
+        retrieveButton.disabled = false;
+      }
     }
   }
 
@@ -247,9 +372,23 @@
     event.preventDefault();
     loadTrips();
   });
-  dateField.addEventListener("change", loadTrips);
-  for (const filter of [search, periodFilter, statusFilter]) filter.addEventListener("input", renderTrips);
-  get("daily-trips").addEventListener("dailytrips:open", () => {
-    if (state === "idle") loadTrips();
+  dateField.addEventListener("change", () => {
+    if (!notes.allowLeaving()) {
+      dateField.value = selectedDate;
+      return;
+    }
+    selectedDate = dateField.value;
+    resetTrips();
   });
+  page.addEventListener("dailytrips:beforeleave", (event) => {
+    if (!notes.allowLeaving()) event.preventDefault();
+  });
+  for (const [name, button] of [["table", tableButton], ["compact", compactButton]]) {
+    button.addEventListener("click", () => {
+      view = name;
+      renderTrips();
+    });
+  }
+  for (const filter of [search, periodFilter, statusFilter, driverFilter]) filter.addEventListener("input", renderTrips);
+  resetTrips();
 })();

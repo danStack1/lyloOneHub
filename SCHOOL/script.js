@@ -454,6 +454,12 @@
     const page = isArrangement ? arrangements :
       document.getElementById(spreadsheet ? "master-schedule" : route) ?? placeholder;
 
+    if (!dailyTrips.hidden && page !== dailyTrips &&
+        !dailyTrips.dispatchEvent(new Event("dailytrips:beforeleave", { cancelable: true }))) {
+      history.replaceState(null, "", "#daily-trips");
+      return;
+    }
+
     for (const link of links) {
       if (link === active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");

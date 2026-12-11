@@ -1,0 +1,4 @@
+# Dependencies for the local dashboard and standalone connection test.
+-r SCHOOL/requirements.txt
+requests>=2.32.4,<3
+python-dotenv>=1,<2
