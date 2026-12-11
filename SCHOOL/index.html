@@ -187,16 +187,31 @@
             <p id="daily-state-heading" class="empty-heading">Choose a trip date</p>
             <p id="daily-state-message">Retrieve Trips loads the selected date.</p>
           </div>
-          <div id="daily-table-panel" class="daily-table-panel" role="region" aria-label="Trips for the selected date" tabindex="0" hidden>
+          <div id="daily-table-panel" class="daily-table-panel" role="region" aria-label="Daily trips table, scroll for more columns" tabindex="0" hidden>
             <table class="daily-table">
               <caption class="visually-hidden">Trips for the selected date</caption>
+              <colgroup>
+                <col class="daily-time-column">
+                <col class="daily-name-column">
+                <col class="daily-route-column">
+                <col class="daily-pax-column">
+                <col class="daily-remarks-column" span="2">
+                <col class="daily-driver-column">
+                <col class="daily-status-column">
+              </colgroup>
               <thead><tr>
-                <th scope="col">Pickup time</th>
-                <th scope="col">Customer / project</th>
-                <th scope="col">Driver</th>
-                <th scope="col">Trip status</th>
+                <th scope="col" class="daily-frozen-time" aria-sort="ascending">
+                  <button type="button" id="daily-time-sort" class="daily-sort-button" aria-label="Sort pickup time latest first">
+                    Pickup time <span aria-hidden="true">↑</span>
+                  </button>
+                </th>
+                <th scope="col" class="daily-frozen-name">Customer / project</th>
+                <th scope="col">Details</th>
+                <th scope="col">Pax</th>
                 <th scope="col">Portal Remarks</th>
                 <th scope="col">Internal Remarks</th>
+                <th scope="col">Driver</th>
+                <th scope="col">Trip status</th>
               </tr></thead>
               <tbody id="daily-list"></tbody>
             </table>

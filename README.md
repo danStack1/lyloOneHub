@@ -57,7 +57,7 @@ Use the existing server-side `SCHOOL_PORTAL_ENDPOINT` and `SCHOOL_PORTAL_BEARER_
 
 Open [Daily Trips](http://127.0.0.1:5000/SCHOOL/#daily-trips), verify the **Live portal data** label and approved date, then select **Retrieve Trips**. The app fetches trips only when you use that button. Failed portal requests stay in live mode and show an error. The same endpoint remains read-only and loopback-only. Live responses carry `Cache-Control: no-store`, and the app holds the displayed records in page memory.
 
-For an approved inclusive range, replace `--date` with `--start-date YYYY-MM-DD --end-date YYYY-MM-DD` and use the exact approved bounds. **Retrieve Trips** loads the selected day within that range. Use page size 100 where authorised.
+For an approved inclusive range, replace `--date` with `--start-date YYYY-MM-DD --end-date YYYY-MM-DD` and use the exact approved bounds. **Retrieve Trips** loads the selected day within that range. Use page size 100 where authorised. For up to 200 trips per date, start Flask with `--page-size 100 --max-pages 2`. For up to 300, use `--max-pages 3`, the current web app maximum. Use only the approved number of requests. Internal remarks become editable after a complete retrieval.
 
 ## Save internal remarks locally
 
@@ -92,7 +92,7 @@ $result.retrieval
 - Invalid dates return HTTP 400. A valid empty date returns HTTP 200 with an empty list and `complete: true`. Usable partial results return HTTP 200 with `complete: false`. A provider failure with no usable data returns HTTP 503. An upstream authentication or permission failure with no usable data returns HTTP 502.
 - The web app prefers 100 rows per page, with a maximum of three requests per selected date. It reuses the standalone paginator's duplicate and completeness checks. The prior mock POST endpoint remains available for the existing tests.
 
-Pickup times and prices are display strings. The AM/PM filter recognises the fictional fixture's 24-hour `HH:mm` format. Daily Trips counts Pending, Complete or Completed, Void, and Cancelled or Canceled. The portal codes `TRIP_STATUS_COMPLETED` and `TRIP_STATUS_CANCELLED` count as Complete and Cancelled respectively. Blank and undocumented statuses count under Other / Unknown. Open **Trip status breakdown** to see the original labels and their counts. The web app leaves the portal status vocabulary, financial units, and time rules for any future integration to be confirmed.
+Pickup times and prices are display strings. Daily Trips sorts explicit AM/PM or 24-hour clock times earliest first by default. Click the arrow in the **Pickup time** header to switch between earliest and latest first. Missing or unrecognised times appear last in either direction. Scroll the table sideways for more columns while pickup time and customer or project stay visible. **Details** shows the supplied pickup, intermediate and drop-off stops, and the vehicle type. If the service tier is blank, it shows the supplied driver car type. Live **Pax** is blank until a portal passenger-count field is confirmed. Daily Trips counts Pending, Complete or Completed, Void, and Cancelled or Canceled. The portal codes `TRIP_STATUS_COMPLETED` and `TRIP_STATUS_CANCELLED` count as Complete and Cancelled respectively. Blank and undocumented statuses count under Other / Unknown. Open **Trip status breakdown** to see the original labels and their counts. The web app leaves the portal status vocabulary, financial units, and time rules for any future integration to be confirmed.
 
 ## Standalone mock test
 

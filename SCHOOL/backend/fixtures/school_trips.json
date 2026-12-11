@@ -24,7 +24,7 @@
     "category": "To school",
     "customer_details": {"name":"Morgan Brook"},
     "created_at": "2026-12-08T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "pax":2, "operational_warnings":[]}
   },
   {
     "id": "DEMO-004",

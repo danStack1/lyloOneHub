@@ -9,8 +9,11 @@
   const periodFilter = get("daily-period");
   const statusFilter = get("daily-status");
   const driverFilter = get("daily-driver");
+  const sortButton = get("daily-time-sort");
+  const sortArrow = sortButton.querySelector("span");
   const list = get("daily-list");
   const tablePanel = get("daily-table-panel");
+  const tableColumnCount = tablePanel.querySelectorAll('th[scope="col"]').length;
   const retrieval = get("daily-retrieval");
   const page = get("daily-trips");
   const { tripMode: mode, tripDate: initialDate, tripEndDate } = page.dataset;
@@ -40,6 +43,7 @@
   let activeRequest = null;
   let state = "idle";
   let view = "table";
+  let sortDirection = 1;
   let selectedDate = initialDate;
 
   dateField.value = initialDate;
@@ -63,16 +67,35 @@
 
   showDateHint();
 
+  function pickupMinutes(value) {
+    // Compare explicit clock times without converting dates or timezones.
+    const text = value.trim();
+    const labelled = /^(0?[1-9]|1[0-2]):([0-5]\d)\s*(am|pm)$/i.exec(text);
+    if (labelled) {
+      const [, hour, minute, meridiem] = labelled;
+      return (Number(hour) % 12 + (meridiem.toLowerCase() === "pm" ? 12 : 0)) * 60 + Number(minute);
+    }
+    const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text);
+    return clock ? Number(clock[1]) * 60 + Number(clock[2]) : null;
+  }
+
+  function routeText(record) {
+    if (record.route_details?.trim()) return record.route_details;
+    return [
+      ["Pickup", record.first_location],
+      ["Drop-off", record.dropoff_location],
+      ["Vehicle", record.vehicle_type]
+    ].filter(([, value]) => value?.trim()).map(([label, value]) => `${label}: ${value}`).join("\n");
+  }
+
   function tripView(record) {
-    // Accept explicit AM/PM labels from live data. Only the fixture has a
-    // confirmed HH:mm convention, so leave any other live format unclassified.
-    const pickup = record.pickup_time ?? "";
-    const marker = /^\d{1,2}:[0-5]\d\s*(am|pm)$/i.exec(pickup.trim())?.[1]?.toLowerCase();
-    const hasMockTime = mode === "mock" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pickup);
-    const period = marker || (hasMockTime ? (Number(pickup.slice(0, 2)) < 12 ? "am" : "pm") : "unavailable");
+    const minutes = pickupMinutes(record.pickup_time ?? "");
+    const period = minutes === null ? "unavailable" : (minutes < 720 ? "am" : "pm");
     return {
       ...record,
+      routeText: routeText(record),
       period,
+      pickupMinutes: minutes,
       driverMissing: !record.driver_name?.trim(),
       searchText: Object.entries(record)
         .filter(([key, value]) => key !== "internal_remark" && typeof value === "string")
@@ -180,7 +203,7 @@
     for (const [label, value] of [
       ["Trip ID", trip.trip_id], ["Category", trip.category], ["Vehicle type", trip.vehicle_type],
       ["Order reference", trip.order_id], ["Project reference", trip.project_id], ["Project name", trip.project_name],
-      ["Pickup location", trip.first_location], ["Drop-off location", trip.dropoff_location],
+      ["Route details", trip.routeText || "No route or vehicle details supplied"], ["Pax", trip.pax],
       ["Driver payout", trip.driver_payout], ["Trip price", trip.trip_price]
     ]) {
       details.append(detailItem(label, value ?? ""));
@@ -217,7 +240,7 @@
     const name = trip.customer_name || trip.project_name || trip.trip_id;
     button.type = "button";
     button.append(element("span", name), icon("chevron", "trip-chevron"));
-    const nameCell = element("td");
+    const nameCell = element("td", undefined, "daily-frozen-name");
     nameCell.append(button);
     const driverCell = element("td", trip.driverMissing ? "Driver information missing" : trip.driver_name,
       trip.driverMissing ? "daily-driver-missing" : "");
@@ -227,14 +250,21 @@
     portalCell.append(element("span", trip.operational_remarks || "—", "daily-remark-value"));
     const internalCell = element("td");
     internalCell.append(notes.field(trip));
-    row.append(element("td", trip.pickup_time || "—", "trip-time"), nameCell, driverCell, statusCell, portalCell, internalCell);
+    const routeCell = element("td");
+    routeCell.append(element("span", trip.routeText || "No route or vehicle details supplied",
+      trip.routeText ? "daily-remark-value" : "supporting-text"));
+    row.append(element("td", trip.pickup_time || "—", "trip-time daily-frozen-time"), nameCell, routeCell,
+      element("td", trip.pax ?? "—"), portalCell, internalCell, driverCell, statusCell);
 
     const details = element("tr");
     details.id = `daily-trip-details-${index}`;
     const detailCell = element("td");
-    detailCell.colSpan = 6;
+    detailCell.colSpan = tableColumnCount;
+    const content = element("div", undefined, "daily-expanded-inner");
+    detailCell.classList.add("daily-detail-cell");
+    detailCell.append(content);
     details.append(detailCell);
-    bindDetails(trip, button, details, detailCell);
+    bindDetails(trip, button, details, content);
     fragment.append(row, details);
   }
 
@@ -269,6 +299,11 @@
       (!periodFilter.value || trip.period === periodFilter.value) &&
       (!statusFilter.value || filterStatus(trip) === statusFilter.value) &&
       (!driverFilter.value || trip.driverMissing === (driverFilter.value === "missing")));
+    matches.sort((left, right) => {
+      // Missing or unrecognised times stay at the end in both directions.
+      const missing = sortDirection * 1440;
+      return sortDirection * ((left.pickupMinutes ?? missing) - (right.pickupMinutes ?? missing));
+    });
     const fragment = document.createDocumentFragment();
     const table = view === "table";
     matches.forEach((trip, index) => (table ? appendTrip : appendCompactTrip)(trip, index, fragment));
@@ -389,6 +424,14 @@
       renderTrips();
     });
   }
+  sortButton.addEventListener("click", () => {
+    sortDirection *= -1;
+    const ascending = sortDirection === 1;
+    sortButton.closest("th").setAttribute("aria-sort", ascending ? "ascending" : "descending");
+    sortButton.setAttribute("aria-label", ascending ? "Sort pickup time latest first" : "Sort pickup time earliest first");
+    sortArrow.textContent = ascending ? "↑" : "↓";
+    renderTrips();
+  });
   for (const filter of [search, periodFilter, statusFilter, driverFilter]) filter.addEventListener("input", renderTrips);
   resetTrips();
 })();

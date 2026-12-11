@@ -19,6 +19,7 @@ def portal_shaped_mock(record):
         "driver_details": {"driver_name": mock.get("driver_name")},
         "first_location": mock.get("pickup_location"),
         "dropoff_location": mock.get("dropoff_location"),
+        "mock_pax": mock.get("pax"),
         "ops_remarks": record.get("ops_remarks") or "\n".join(mock.get("operational_warnings", [])),
     }
 
@@ -73,6 +74,42 @@ def staff_warning(warning):
     return f"{prefix}. {detail}"
 
 
+def display_vehicle_type(record, vehicle_type):
+    if vehicle_type and vehicle_type.strip():
+        return vehicle_type
+    driver = record.get("driver_details")
+    car_type = driver.get("car_type") if isinstance(driver, dict) else None
+    return car_type if isinstance(car_type, str) and car_type.strip() else None
+
+
+def route_details(record, trip):
+    """Display supplied route stops in source order plus any missing endpoints."""
+    progress = record.get("trip_progress")
+    stops = progress.get("progress_status") if isinstance(progress, dict) else None
+    lines = []
+    listed_endpoints = set()
+    for stop in stops if isinstance(stops, list) else []:
+        if not isinstance(stop, dict):
+            continue
+        address, action = stop.get("address"), stop.get("passenger_action")
+        if not isinstance(address, str) or not address.strip():
+            continue
+        label = action.strip() if isinstance(action, str) and action.strip() else "Stop"
+        action_key = label.casefold().replace(" ", "").replace("-", "")
+        label = {"pickup": "Pickup", "dropoff": "Drop-off"}.get(action_key, label)
+        lines.append(f"{label}: {address}")
+        listed_endpoints.add((label, address.strip()))
+
+    pickup, dropoff = trip["first_location"], trip["dropoff_location"]
+    if pickup and pickup.strip() and ("Pickup", pickup.strip()) not in listed_endpoints:
+        lines.insert(0, f"Pickup: {pickup}")
+    if dropoff and dropoff.strip() and ("Drop-off", dropoff.strip()) not in listed_endpoints:
+        lines.append(f"Drop-off: {dropoff}")
+    if trip["vehicle_type"] and trip["vehicle_type"].strip():
+        lines.append(f"Vehicle: {trip['vehicle_type']}")
+    return "\n".join(lines) or None
+
+
 def report_daily_schedule(fetch_page, payload, service_date, *, mode, max_pages):
     result = retrieve_trips(fetch_page, payload, max_pages=max_pages)
     normalized = []
@@ -81,6 +118,11 @@ def report_daily_schedule(fetch_page, payload, service_date, *, mode, max_pages)
         trip, warnings = normalize_trip(record)
         field_warnings.update(warnings)
         if trip is not None:
+            trip["vehicle_type"] = display_vehicle_type(record, trip["vehicle_type"])
+            trip["route_details"] = route_details(record, trip)
+            # No portal passenger-count field has been confirmed.
+            mock_pax = record.get("mock_pax") if mode == "mock" else None
+            trip["pax"] = str(mock_pax) if type(mock_pax) is int and mock_pax >= 0 else None
             normalized.append(trip)
 
     complete = result.complete and len(normalized) == result.reported_total

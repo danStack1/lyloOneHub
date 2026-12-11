@@ -36,10 +36,10 @@ class InternalRemarksTests(TestCase):
             "remarks": [{"trip_id": self.trip["trip_id"] if trip_id is None else trip_id, "text": text}],
         })
 
-    def live(self, *, allowed=False, end=None):
+    def live(self, *, allowed=False, end=None, max_pages=1):
         with patch("SCHOOL.backend.live_trips.live_settings", return_value=("https://example.invalid/trips", "fictional-token")):
             return create_app(self.config, live_scope=LiveTripScope(
-                date(2026, 12, 10), 100, 1, True, approved_end_date=end, remarks_authorized=allowed,
+                date(2026, 12, 10), 100, max_pages, True, approved_end_date=end, remarks_authorized=allowed,
             )).test_client()
 
     def live_reply(self):
@@ -129,6 +129,69 @@ class InternalRemarksTests(TestCase):
             self.assertEqual(self.save("Unknown", client=live, trip_id="unknown", service_date=second_date).status_code, 403)
             self.assertEqual(self.save("Outside range", client=live, service_date="2026-12-12").status_code, 403)
             portal.assert_called_once()
+
+    def test_multi_page_retrieval_allows_remarks_on_the_second_page(self):
+        def page_reply(number, records):
+            return Mock(status_code=200, **{"json.return_value": {"code": 0, "data": {
+                "lists": records, "pageNumber": number, "pageSize": 100, "pageCount": 0, "total": 101,
+            }}})
+
+        first_page = page_reply(1, [{"id": f"fictional-{index}"} for index in range(100)])
+        second_page = page_reply(2, [{
+            "id": "fictional-100", "first_location": "Fictional first pickup",
+            "dropoff_location": "Fictional final drop-off", "car_service_tier": "Minibus",
+            "mock_pax": 9, "trip_progress": {"progress_status": [
+                {"passenger_action": "Pick Up", "address": "Fictional first pickup", "passenger_name": "Fictional name"},
+                None,
+                {"passenger_action": "Additional Stop", "address": "Fictional second stop"},
+                {"passenger_action": "Drop Off", "address": "Fictional intermediate drop-off"},
+                {"passenger_action": "Drop Off", "address": ""},
+            ]},
+        }])
+
+        limited = self.live(allowed=True, max_pages=1)
+        with patch.object(requests.Session, "post", return_value=first_page) as portal:
+            result = limited.get(TRIPS).get_json()
+            self.assertFalse(result["retrieval"]["complete"])
+            self.assertFalse(result["internal_remarks"]["editable"])
+            self.assertEqual(self.save("Fictional note", client=limited, trip_id="fictional-0").status_code, 409)
+            portal.assert_called_once()
+
+        live = self.live(allowed=True, max_pages=2)
+        with patch.object(requests.Session, "post", side_effect=[first_page, second_page]) as portal:
+            result = live.get(TRIPS).get_json()
+            self.assertTrue(result["retrieval"]["complete"])
+            self.assertEqual(result["retrieval"]["unique_records"], 101)
+            self.assertTrue(result["internal_remarks"]["editable"])
+            self.assertEqual([call.kwargs["json"]["pageNumber"] for call in portal.call_args_list], [1, 2])
+            self.assertEqual(self.save("Fictional note", client=live, trip_id="fictional-100").status_code, 200)
+            self.assertEqual(portal.call_count, 2)
+        last_trip = result["records"][-1]
+        self.assertIsNone(last_trip["pax"])
+        self.assertEqual(last_trip["route_details"].splitlines(), [
+            "Pickup: Fictional first pickup", "Additional Stop: Fictional second stop",
+            "Drop-off: Fictional intermediate drop-off", "Drop-off: Fictional final drop-off",
+            "Vehicle: Minibus",
+        ])
+        self.assertNotIn("Fictional name", str(last_trip))
+
+    def test_route_can_use_nested_stops_and_driver_car_type(self):
+        live = self.live()
+        reply = self.live_reply()
+        reply.json.return_value["data"]["lists"][0].update({
+            "first_location": "", "dropoff_location": None, "car_service_tier": " ",
+            "driver_details": {"car_type": "seater_7"},
+            "trip_progress": {"progress_status": [
+                {"passenger_action": "Pick Up", "address": "Fictional pickup"},
+                {"passenger_action": "Drop Off", "address": "Fictional drop-off"},
+            ]},
+        })
+        with patch.object(requests.Session, "post", return_value=reply):
+            trip = live.get(TRIPS).get_json()["records"][0]
+        self.assertEqual(trip["vehicle_type"], "seater_7")
+        self.assertEqual(trip["route_details"].splitlines(), [
+            "Pickup: Fictional pickup", "Drop-off: Fictional drop-off", "Vehicle: seater_7",
+        ])
 
     def test_database_failures_are_safe_and_do_not_erase_notes(self):
         self.save("Fictional original")

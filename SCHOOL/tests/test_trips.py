@@ -120,6 +120,11 @@ class DailyScheduleTests(unittest.TestCase):
             self.assertEqual(report[count], 24)
         self.assertEqual(len(data["records"]), 24)
         self.assertEqual(data["records"][0]["pickup_time"], "07:00")
+        self.assertEqual(data["records"][0]["pax"], "2")
+        self.assertEqual(data["records"][0]["route_details"].splitlines(), [
+            "Pickup: Juniper Court", "Drop-off: Cedarbridge Academy Gate A", "Vehicle: Minibus",
+        ])
+        self.assertIsNone(data["records"][1]["pax"])
         self.assertIn("customer_name", data["records"][0])
         self.assertNotIn("mock_details", data["records"][0])
         self.assertNotIn("customer_details", data["records"][0])
