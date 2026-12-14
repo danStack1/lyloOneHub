@@ -13,7 +13,7 @@ WEB_MAX_PAGES = 3
 
 @dataclass(frozen=True)
 class LiveTripScope:
-    approved_date: date
+    approved_date: date | None
     page_size: int
     max_pages: int
     authorized: bool
@@ -25,15 +25,16 @@ class LiveTripScope:
         return self.approved_end_date or self.approved_date
 
     def allows(self, service_date):
-        return self.approved_date <= service_date <= self.last_date
+        return self.approved_date is None or self.approved_date <= service_date <= self.last_date
 
     def __post_init__(self):
         if self.authorized is not True:
             raise ValueError("Explicit authorisation is required for live mode.")
-        if type(self.approved_date) is not date:
-            raise ValueError("Supply an approved trip date.")
+        if self.approved_date is not None and type(self.approved_date) is not date:
+            raise ValueError("Use a valid trip date.")
         if self.approved_end_date is not None and (
-            type(self.approved_end_date) is not date or self.approved_end_date < self.approved_date
+            self.approved_date is None or type(self.approved_end_date) is not date
+            or self.approved_end_date < self.approved_date
         ):
             raise ValueError("The approved end date must be on or after the start date.")
         if type(self.page_size) is not int or self.page_size not in SUPPORTED_PAGE_SIZES:

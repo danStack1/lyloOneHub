@@ -1,6 +1,5 @@
 """Adapt the existing fictional provider to the reusable trip pipeline."""
 
-import re
 from collections import Counter
 
 from trip_normalization import normalize_trip
@@ -90,23 +89,10 @@ def driver_fields(record):
     return fields
 
 
-def summary_matches_stop(summary, address):
-    summary_text = " ".join(summary.casefold().split())
-    address_text = " ".join(address.casefold().split())
-    if summary_text == address_text:
-        return True
-
-    # A postal-only summary can duplicate the postal code in a fuller address.
-    postal = re.fullmatch(r"(?:singapore )?([0-9]{6})", summary_text)
-    return bool(postal and re.search(rf"\b{postal[1]}\b", address_text))
-
-
-def route_details(record, trip):
-    """Display supplied route stops in source order plus any missing endpoints."""
+def ordered_route_stops(record):
+    """Use portal stop actions as location labels, independent of trip phase."""
     progress = record.get("trip_progress")
     stops = progress.get("progress_status") if isinstance(progress, dict) else None
-    lines = []
-    listed_endpoints = set()
     for stop in stops if isinstance(stops, list) else []:
         if not isinstance(stop, dict):
             continue
@@ -116,21 +102,26 @@ def route_details(record, trip):
         label = action.strip() if isinstance(action, str) and action.strip() else "Stop"
         action_key = label.casefold().replace(" ", "").replace("-", "")
         label = {"pickup": "Pickup", "dropoff": "Drop-off"}.get(action_key, label)
-        lines.append(f"{label}: {address}")
-        listed_endpoints.add((label, address.strip()))
+        yield label, address
 
-    for label, summary in (("Pickup", trip["first_location"]), ("Drop-off", trip["dropoff_location"])):
-        if not summary or not summary.strip():
-            continue
-        endpoints = [address for role, address in listed_endpoints if role == label]
-        if any(summary_matches_stop(summary, address) for address in endpoints):
-            continue
-        if endpoints:
-            lines.append(f"{label} summary: {summary}")
-        elif label == "Pickup":
-            lines.insert(0, f"{label}: {summary}")
-        else:
-            lines.append(f"{label}: {summary}")
+
+def routing_address(stops, label, fallback):
+    addresses = {address.strip() for role, address in stops if role == label}
+    if len(addresses) > 1:
+        return None
+    return next(iter(addresses), fallback)
+
+
+def route_details(stops, trip):
+    """Display supplied route stops in source order plus any missing endpoints."""
+    lines = [f"{label}: {address}" for label, address in stops]
+    listed_actions = {label for label, _ in stops}
+
+    pickup, dropoff = trip["first_location"], trip["dropoff_location"]
+    if "Pickup" not in listed_actions and pickup and pickup.strip():
+        lines.insert(0, f"Pickup: {pickup}")
+    if "Drop-off" not in listed_actions and dropoff and dropoff.strip():
+        lines.append(f"Drop-off: {dropoff}")
     if trip["vehicle_type"] and trip["vehicle_type"].strip():
         lines.append(f"Vehicle: {trip['vehicle_type']}")
     return "\n".join(lines) or None
@@ -147,7 +138,12 @@ def report_daily_schedule(fetch_page, payload, service_date, *, mode, max_pages)
             trip.update(driver_fields(record))
             if not (trip["vehicle_type"] or "").strip():
                 trip["vehicle_type"] = trip["driver_car_type"]
-            trip["route_details"] = route_details(record, trip)
+            stops = list(ordered_route_stops(record))
+            trip["route_details"] = route_details(stops, trip)
+            trip["routing_pickup"] = routing_address(stops, "Pickup", trip["first_location"])
+            trip["routing_dropoff"] = routing_address(stops, "Drop-off", trip["dropoff_location"])
+            pickup_flag = record.get("is_picked_up")
+            trip["portal_pickup_flag"] = "yes" if pickup_flag is True else "no" if pickup_flag is False else None
             # No portal passenger-count field has been confirmed.
             mock_pax = record.get("mock_pax") if mode == "mock" else None
             trip["pax"] = str(mock_pax) if type(mock_pax) is int and mock_pax >= 0 else None

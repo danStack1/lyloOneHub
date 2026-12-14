@@ -457,3 +457,29 @@ input:disabled, select:disabled { background: var(--sidebar); color: var(--muted
   .daily-compact-notes { grid-template-columns: 1fr; }
   .daily-compact-toggle { grid-template-columns: 52px minmax(0, 1fr) auto 12px; }
 }
+
+.vehicle-track-button { margin-top: 6px; font-size: 12px; }
+.vehicle-tracking-dialog {
+  width: min(690px, calc(100% - 24px)); max-height: calc(100vh - 24px); margin: auto;
+  padding: 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); overflow: auto;
+}
+.vehicle-tracking-dialog::backdrop { background: rgb(15 23 42 / 40%); }
+.vehicle-tracking-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.vehicle-tracking-header h2 { font-size: 20px; }
+#vehicle-tracking-message { margin-bottom: 8px; }
+#vehicle-tracking-details:empty { display: none; }
+#vehicle-tracking-details { margin-bottom: 10px; overflow-wrap: anywhere; }
+#vehicle-map { width: 100%; height: clamp(260px, 43vh, 420px); border: 1px solid var(--border); border-radius: var(--radius); background: #e8f1fb; }
+.vehicle-map-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.vehicle-tracking-dialog.vehicle-map-expanded { width: min(1200px, calc(100% - 24px)); }
+.vehicle-map-expanded #vehicle-map { height: clamp(300px, 65vh, 680px); }
+.vehicle-map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; font-size: 12px; }
+.vehicle-map-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--dot); }
+.vehicle-dot { --dot: #2563eb; }
+.pickup-dot { --dot: #15803d; }
+.dropoff-dot { --dot: #b91c1c; }
+.onemap-attribution-logo { width: 20px; height: 20px; vertical-align: middle; }
+#vehicle-route-active:empty, .vehicle-route-legs:empty { display: none; }
+#vehicle-route-active { margin-top: 6px; }
+.vehicle-route-legs { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }

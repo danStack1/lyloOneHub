@@ -170,7 +170,7 @@ class InternalRemarksTests(TestCase):
         self.assertIsNone(last_trip["pax"])
         self.assertEqual(last_trip["route_details"].splitlines(), [
             "Pickup: Fictional first pickup", "Additional Stop: Fictional second stop",
-            "Drop-off: Fictional intermediate drop-off", "Drop-off summary: Fictional final drop-off",
+            "Drop-off: Fictional intermediate drop-off",
             "Vehicle: Minibus",
         ])
         self.assertNotIn("Fictional name", str(last_trip))
@@ -193,7 +193,7 @@ class InternalRemarksTests(TestCase):
             "Pickup: Fictional pickup", "Drop-off: Fictional drop-off", "Vehicle: seater_7",
         ])
 
-    def test_route_distinguishes_summaries_from_stops_and_deduplicates_postal_codes(self):
+    def test_route_uses_ordered_stops_instead_of_portal_summaries(self):
         live = self.live()
         reply = self.live_reply()
         reply.json.return_value["data"]["lists"][0].update({
@@ -213,7 +213,7 @@ class InternalRemarksTests(TestCase):
             trip = live.get(TRIPS).get_json()["records"][0]
         self.assertEqual(trip["route_details"].splitlines(), [
             "Pickup: 5 Fictional Way, Singapore 123456", "Additional Stop: 6 Fictional Road",
-            "Drop-off: Singapore 123456", "Pickup summary: Fictional Towers", "Vehicle: Standard 5 Seater",
+            "Drop-off: Singapore 123456", "Vehicle: Standard 5 Seater",
         ])
         self.assertEqual(trip["driver_phone"], "0000 0000")
         self.assertEqual(trip["driver_plate_number"], "DEMO-PLATE")

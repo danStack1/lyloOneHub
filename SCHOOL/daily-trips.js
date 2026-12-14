@@ -22,6 +22,7 @@
   const tableButton = get("daily-table-view");
   const compactButton = get("daily-compact-view");
   const notes = createTripRemarks({ render: renderTrips });
+  const tracking = createVehicleTracking();
   const retrieveButton = get("daily-retrieve-button");
   const statusBreakdown = get("daily-status-breakdown");
   const dailyStatusLabels = { complete: "Complete", "in-progress": "In Progress", void: "Void", pending: "Pending" };
@@ -53,8 +54,10 @@
 
   dateField.value = initialDate;
   if (mode === "live") {
-    dateField.min = initialDate;
-    dateField.max = tripEndDate || initialDate;
+    if (tripEndDate) {
+      dateField.min = initialDate;
+      dateField.max = tripEndDate;
+    }
     get("daily-mode").textContent = "Live portal data";
     get("daily-mode").classList.add("daily-live-mode");
   }
@@ -65,8 +68,11 @@
 
   function showDateHint() {
     const date = formatDate(dateField.value);
+    const dateRange = tripEndDate
+      ? ` · Available ${formatDate(initialDate)}${tripEndDate !== initialDate ? ` – ${formatDate(tripEndDate)}` : ""}`
+      : "";
     get("daily-date-hint").textContent = mode === "live"
-      ? `Selected · ${date}. Approved · ${formatDate(initialDate)}${tripEndDate && tripEndDate !== initialDate ? ` – ${formatDate(tripEndDate)}` : ""}`
+      ? `Selected · ${date}${dateRange}`
       : `Selected · ${date}. Sample trips are available 9–11 Dec 2026.`;
   }
 
@@ -139,7 +145,7 @@
     const canEdit = permissions?.editable === true && Number.isInteger(permissions.max_length)
       && permissions.max_length > 0 && report.complete;
     return {
-      trips: trips.map(tripView), report,
+      trips: trips.map(tripView), report, trackingSettings: payload.vehicle_tracking,
       remarks: { editable: canEdit, max_length: permissions?.max_length,
         message: typeof permissions?.message === "string" ? permissions.message : "" }
     };
@@ -271,6 +277,8 @@
     nameCell.append(button);
     const driverCell = element("td");
     driverCell.append(driverDetails(trip));
+    const trackingButton = tracking.action(trip);
+    if (trackingButton) driverCell.append(trackingButton);
     const statusCell = element("td");
     statusCell.append(statusBadge(trip));
     const portalCell = element("td");
@@ -318,6 +326,8 @@
     bindDetails(trip, button, details, details);
     const driver = element("div", undefined, "daily-compact-driver");
     driver.append(driverDetails(trip));
+    const trackingButton = tracking.action(trip);
+    if (trackingButton) driver.append(trackingButton);
     item.append(button, remarks, driver, details);
     fragment.append(item);
   }
@@ -371,6 +381,7 @@
     retrieval.hidden = true;
     hideTrips();
     notes.setSchedule("");
+    tracking.setSchedule("");
     get("daily-matching").hidden = true;
     updateControls();
     showDateHint();
@@ -382,6 +393,7 @@
     activeRequest?.abort();
     retrieval.hidden = true;
     notes.setSchedule("");
+    tracking.setSchedule("");
     if (!dateField.value) {
       dateField.reportValidity();
       records = [];
@@ -406,10 +418,11 @@
     showState("Loading trips…", `Retrieving trips for ${formatDate(dateField.value)}.`);
 
     try {
-      const { trips, report, remarks } = await fetchTrips(dateField.value, request.signal);
+      const { trips, report, remarks, trackingSettings } = await fetchTrips(dateField.value, request.signal);
       if (request.signal.aborted) return;
       records = trips;
       notes.setSchedule(dateField.value, remarks);
+      tracking.setSchedule(dateField.value, trackingSettings);
       remarksToolbar.hidden = records.length === 0;
       showRetrieval(report);
       state = "ready";
@@ -446,6 +459,7 @@
   });
   page.addEventListener("dailytrips:beforeleave", (event) => {
     if (!notes.allowLeaving()) event.preventDefault();
+    else tracking.close();
   });
   for (const [name, button] of [["table", tableButton], ["compact", compactButton]]) {
     button.addEventListener("click", () => {

@@ -220,10 +220,10 @@ class ControlledLiveTests(unittest.TestCase):
         }}
         return Mock(status_code=status, **{"json.return_value": document})
 
-    def test_startup_is_opt_in_and_requires_a_complete_scope(self):
+    def test_startup_is_opt_in_and_validates_optional_scope(self):
         cases = (
-            ["--live"], ["--confirm-authorized"],
-            ["--live", "--confirm-authorized", "--date", "2026-12-10", "--page-size", "100"],
+            ["--confirm-authorized"],
+            ["--live", "--start-date", "2026-12-10"],
             ["--live", "--confirm-authorized", "--date", "2026-12-10", "--page-size", "100", "--max-pages", "4"],
         )
         with patch("SCHOOL.backend.__main__.create_app", side_effect=AssertionError), redirect_stderr(StringIO()):
@@ -237,6 +237,30 @@ class ControlledLiveTests(unittest.TestCase):
             self.assertEqual(factory.call_args.kwargs["live_scope"].approved_date.isoformat(), "2026-12-10")
             factory.return_value.run.assert_called_once_with(host="127.0.0.1", port=5000, debug=False,
                                                             use_reloader=False, load_dotenv=False)
+
+    def test_live_startup_without_dates_loads_only_the_selected_day(self):
+        with patch("SCHOOL.backend.__main__.create_app") as factory:
+            main(["--live", "--live-cartrack"])
+        scope = factory.call_args.kwargs["live_scope"]
+        self.assertIsNone(scope.approved_date)
+        self.assertEqual((scope.page_size, scope.max_pages), (100, 1))
+        self.assertIsNone(factory.call_args.kwargs["cartrack_max_checks"])
+        self.assertEqual(factory.call_args.kwargs["cartrack_checks_per_minute"], 30)
+
+        with patch("SCHOOL.backend.live_trips.live_settings", return_value=(self.endpoint, self.token)):
+            client = create_app({"TESTING": True}, live_scope=scope).test_client()
+        reply = self.fake_response([])
+        with patch.object(requests.Session, "post", return_value=reply) as post:
+            with client.get("/SCHOOL/") as page:
+                text = page.get_data(as_text=True)
+                self.assertIn('data-trip-mode="live"', text)
+                self.assertNotIn("data-trip-end-date=", text)
+            post.assert_not_called()
+            for selected in ("2026-12-10", "2026-12-14"):
+                self.assertEqual(client.get(f"/api/school/trips?date={selected}").status_code, 200)
+                payload = post.call_args.kwargs["json"]
+                self.assertEqual((payload["start_date"], payload["end_date"]), (selected, selected))
+            self.assertEqual(post.call_count, 2)
 
     def test_live_mode_serves_safe_metadata_and_only_normalized_fields(self):
         trip = {"id": "fictional-1", "trip_status": "PORTAL_CUSTOM", "customer_details": {

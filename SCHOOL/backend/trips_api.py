@@ -75,6 +75,8 @@ def daily_schedule():
         if request.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):
             return jsonify(error="Open the local School Operations page to retrieve live trips."), 403
 
+    tracking = current_app.extensions["vehicle_tracking"]
+    tracking_token = tracking.begin(service_date)
     verified = current_app.extensions.get("remarks_verified_trips")
     if verified is not None:
         verified.pop(service_date, None)
@@ -97,6 +99,7 @@ def daily_schedule():
         if upstream_status in (401, 403):
             return jsonify(**result, error="The portal rejected access. Ask the operator to verify the approved credentials and permissions."), 502
         return jsonify(**result, error="Trips could not be retrieved. Try again later."), 503
+    result["vehicle_tracking"] = tracking.verify(service_date, tracking_token, result)
     return jsonify(attach_internal_remarks(result, service_date))
 
 

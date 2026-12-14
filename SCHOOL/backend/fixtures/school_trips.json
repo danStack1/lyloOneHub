@@ -33,6 +33,7 @@
     "car_service_tier": "Van",
     "category": "To school",
     "customer_details": {"name":"Taylor Birch"},
+    "driver_details": {"plate_number":"DEMO-NOFIX"},
     "created_at": "2026-12-10T18:25:00+08:00",
     "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:10", "trip_status":"Complete", "driver_name":"Jules Park", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },
@@ -51,6 +52,7 @@
     "car_service_tier": "Minibus",
     "category": "To school",
     "customer_details": {"name":"Cameron Moss"},
+    "driver_details": {"plate_number":"DEMO-STALE"},
     "created_at": "2026-12-10T18:25:00+08:00",
     "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:30", "trip_status":"Pending", "driver_name":"Adrian Moss", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },

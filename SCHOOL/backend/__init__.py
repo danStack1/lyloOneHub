@@ -1,5 +1,6 @@
 """Flask entry point for the School Operations Hub."""
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, send_from_directory, url_for
@@ -8,6 +9,7 @@ from .internal_remarks import RemarksStore, default_remarks_directory
 from .live_trips import LiveTripScope, make_live_reader
 from .trips_api import trips_api
 from .trip_provider import TripProvider, build_provider
+from .vehicle_tracking import VehicleTracking, tracking_api
 
 SCHOOL_DIR = Path(__file__).resolve().parent.parent
 # The frontend and local API share an origin. Only public dashboard assets are served.
@@ -17,6 +19,12 @@ PUBLIC_FILES = {
     "dashboard-ui.js",
     "daily-trips.js",
     "trip-remarks.js",
+    "vehicle-tracking.js",
+    "vehicle-map.js",
+    "singapore-map.json",
+    "vendor/leaflet.js",
+    "vendor/leaflet.css",
+    "vendor/onemap-logo.png",
     "arrangement-data.js",
     "arrangements.js",
     "script.js",
@@ -28,7 +36,9 @@ PUBLIC_FILES = {
 }
 
 
-def create_app(config=None, *, trip_provider: TripProvider | None = None, live_scope: LiveTripScope | None = None):
+def create_app(config=None, *, trip_provider: TripProvider | None = None, live_scope: LiveTripScope | None = None,
+               cartrack_max_checks: int | None = None, cartrack_checks_per_minute: int | None = None,
+               tracking_options: dict | None = None):
     app = Flask(__name__, static_folder=None)
     app.config.from_mapping(
         TRIP_PROVIDER="mock", DAILY_TRIPS_PAGE_SIZE=100, DAILY_TRIPS_MAX_PAGES=3,
@@ -52,7 +62,11 @@ def create_app(config=None, *, trip_provider: TripProvider | None = None, live_s
         app.extensions["internal_remarks_store"] = RemarksStore(directory, "live" if live_scope else "mock")
         # Verify against IDs returned for this date during this running server session.
         app.extensions["remarks_verified_trips"] = {}
+    app.extensions["vehicle_tracking"] = VehicleTracking(
+        live_scope, cartrack_max_checks, cartrack_checks_per_minute, **(tracking_options or {}),
+    )
     app.register_blueprint(trips_api)
+    app.register_blueprint(tracking_api)
 
     @app.get("/api/health")
     def health():
@@ -69,10 +83,12 @@ def create_app(config=None, *, trip_provider: TripProvider | None = None, live_s
             return send_from_directory(SCHOOL_DIR, "index.html")
         # Only a validated ISO date and a fixed mode flag enter the webpage.
         document = (SCHOOL_DIR / "index.html").read_text(encoding="utf-8")
+        singapore_today = datetime.now(timezone(timedelta(hours=8))).date()
+        start_date = live_scope.approved_date or singapore_today
+        end_attribute = f' data-trip-end-date="{live_scope.last_date.isoformat()}"' if live_scope.last_date else ""
         document = document.replace(
             'data-trip-mode="mock" data-trip-date="2026-12-10"',
-            f'data-trip-mode="live" data-trip-date="{live_scope.approved_date.isoformat()}" '
-            f'data-trip-end-date="{live_scope.last_date.isoformat()}"',
+            f'data-trip-mode="live" data-trip-date="{start_date.isoformat()}"{end_attribute}',
             1,
         )
         return document, 200, {"Cache-Control": "no-store"}

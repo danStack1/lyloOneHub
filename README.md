@@ -45,19 +45,17 @@ Open [Daily Trips](http://127.0.0.1:5000/SCHOOL/#daily-trips). The app binds to 
 2. Try the driver-information filter. A missing driver name is labelled separately from the trip status. Expand a row to see pickup and drop-off locations and other details.
 3. Select **12 Dec 2026** to check the empty state. Incomplete retrievals show a warning and the received, unique, and expected counts.
 
-## Start an authorised local live test
+## Start local live trips
 
-Stop the mock server with **Ctrl+C**. When the portal owner has approved the endpoint, credentials, trip date or date range, page size, and request limit, launch live mode explicitly. The following example is scoped to one request for 10 Dec 2026 at page size 100:
+Stop the existing Flask server with **Ctrl+C**. With your School Trips server settings already configured, start live mode from the repository root:
 
 ```powershell
-& .\.venv\Scripts\python.exe -m SCHOOL.backend --live --confirm-authorized --date 2026-12-10 --page-size 100 --max-pages 1
+& .\.venv\Scripts\python.exe -m SCHOOL.backend --live
 ```
 
-Use the existing server-side `SCHOOL_PORTAL_ENDPOINT` and `SCHOOL_PORTAL_BEARER_TOKEN` configuration. The live entry point reads credentials at authorised startup. The mock entry point bypasses that credential loader.
+Open [Daily Trips](http://127.0.0.1:5000/SCHOOL/#daily-trips) and check for **Live portal data**. The date picker starts on the current date in Singapore. Choose the service date and click **Retrieve Trips**. The server requests only that date, and failed requests stay in live mode and show an error.
 
-Open [Daily Trips](http://127.0.0.1:5000/SCHOOL/#daily-trips), verify the **Live portal data** label and approved date, then select **Retrieve Trips**. The app fetches trips only when you use that button. Failed portal requests stay in live mode and show an error. The same endpoint remains read-only and loopback-only. Live responses carry `Cache-Control: no-store`, and the app holds the displayed records in page memory.
-
-For an approved inclusive range, replace `--date` with `--start-date YYYY-MM-DD --end-date YYYY-MM-DD` and use the exact approved bounds. **Retrieve Trips** loads the selected day within that range. Use page size 100 where authorised. For up to 200 trips per date, start Flask with `--page-size 100 --max-pages 2`. For up to 300, use `--max-pages 3`, the current web app maximum. Use only the approved number of requests. Internal remarks become editable after a complete retrieval.
+The server uses `SCHOOL_PORTAL_ENDPOINT` and `SCHOOL_PORTAL_BEARER_TOKEN` from the process environment or the repository's `.env`. The default request limit is one page of 100 trips. If permitted and needed, use `--max-pages 2` or `--max-pages 3` to cover larger schedules. Incomplete results are marked as incomplete. Existing commands can still supply `--date` or an inclusive `--start-date` and `--end-date` to restrict the date picker. Live note storage still requires `--confirm-live-remarks-storage`.
 
 ## Save internal remarks locally
 
@@ -92,7 +90,7 @@ $result.retrieval
 - Invalid dates return HTTP 400. A valid empty date returns HTTP 200 with an empty list and `complete: true`. Usable partial results return HTTP 200 with `complete: false`. A provider failure with no usable data returns HTTP 503. An upstream authentication or permission failure with no usable data returns HTTP 502.
 - The web app prefers 100 rows per page, with a maximum of three requests per selected date. It reuses the standalone paginator's duplicate and completeness checks. The prior mock POST endpoint remains available for the existing tests.
 
-Pickup times and prices are display strings. Daily Trips sorts explicit AM/PM or 24-hour clock times earliest first by default. Click the arrow in the **Pickup time** header to switch between earliest and latest first. Missing or unrecognised times appear last in either direction. Scroll the table sideways for more columns while pickup time and customer or project stay visible. **Details** shows the supplied pickup, intermediate and drop-off stops, and the vehicle type. If the service tier is blank, it shows the supplied driver car type. The ordered stop list takes precedence when a portal summary duplicates a stop. A distinct summary is labelled separately when that pickup or drop-off already has a listed stop. Live **Pax** is blank until a portal passenger-count field is confirmed. Daily Trips shows Complete, In Progress, Void (including cancelled trips) and Pending (including driver assigned). Blank and undocumented statuses count under Other / Unknown. Expand the driver cell for the supplied phone, plate, vehicle and driver group. Open **Trip status breakdown** to see the original labels and their counts. The web app leaves the portal status vocabulary, financial units, and time rules for any future integration to be confirmed.
+Pickup times and prices are display strings. Daily Trips sorts explicit AM/PM or 24-hour clock times earliest first by default. Click the arrow in the **Pickup time** header to switch between earliest and latest first. Missing or unrecognised times appear last in either direction. Scroll the table sideways for more columns while pickup time and customer or project stay visible. **Details** shows the supplied pickup, intermediate and drop-off stops, and the vehicle type. If the service tier is blank, it shows the supplied driver car type. The ordered stop list takes precedence. The top-level pickup or drop-off is shown only when that endpoint is missing from the stop list. Live **Pax** is blank until a portal passenger-count field is confirmed. Daily Trips shows Complete, In Progress, Void (including cancelled trips) and Pending (including driver assigned). Blank and undocumented statuses count under Other / Unknown. Expand the driver cell for the supplied phone, plate, vehicle and driver group. Open **Trip status breakdown** to see the original labels and their counts. The web app leaves the portal status vocabulary, financial units, and time rules for any future integration to be confirmed.
 
 ## Standalone mock test
 
@@ -101,6 +99,79 @@ The CLI still supports schema inspection and its separately authorised live mode
 ```powershell
 & .\.venv\Scripts\python.exe test_api.py --date 2026-12-10 --page-size 100 --all-pages --max-pages 1
 ```
+
+## Standalone Cartrack location test
+
+From the repository root, use the existing virtual environment. Install dependencies using the instructions above if needed.
+
+```powershell
+& .\.venv\Scripts\python.exe test_cartrack.py --schema
+& .\.venv\Scripts\python.exe test_cartrack.py --registration DEMO002 --schema
+& .\.venv\Scripts\python.exe test_cartrack.py --registration DEMO003 --schema
+& .\.venv\Scripts\python.exe -m unittest discover -s tests -p 'test_cartrack_api.py' -v
+```
+
+The fictional examples show a recent update, missing coordinates, and a stale update. The default freshness threshold is 15 minutes for this diagnostic. The client preserves the supplied `location.updated` string. It reports freshness as unknown when it cannot interpret the timestamp with an explicit UTC offset. Speed is in km/h as documented. The script prints only a status, availability, freshness, and optional schema field names/types. It keeps the latest result in memory and writes no GPS data to disk.
+
+### Prepare an approved Cartrack live test
+
+Ask the Fleetweb administrator for the Cartrack region, restricted API credentials, and one approved company vehicle's registration. The plate can come from the assigned vehicle's `driver_details.plate_number` in School Trips. Keep the plate in the operator's approved scope and use credentials with access limited to the permitted company fleet.
+
+The GPS status endpoint supports partial registration matching. The probe first uses the exact `filter[registrations]` lookup on `GET /vehicles` to resolve the Cartrack vehicle ID, then requests `GET /vehicles/status` for that ID. It checks both ID and registration before accepting GPS data. Missing matches, ambiguous results, and mismatches stop the lookup without a fallback vehicle. No manual ID is needed. Confirm that up to two read-only requests are within your company-approved limit. There are no automatic retries.
+
+Run the following only after approval. This example uses the Singapore region. It reads Cartrack settings from the current PowerShell process environment and leaves the existing `.env` untouched. Cartrack Basic Auth uses your account username and API password as provided by your Fleetweb administrator.
+
+```powershell
+$credential = Get-Credential -Message 'Enter the approved Cartrack API username and password'
+if ($null -ne $credential) {
+    $env:CARTRACK_BASE_URL = 'https://fleetapi-sg.cartrack.com/rest'
+    $env:CARTRACK_APPROVED_REGISTRATION = Read-Host 'Verified and approved registration'
+    $env:CARTRACK_API_USERNAME = $credential.UserName
+    $env:CARTRACK_API_PASSWORD = $credential.GetNetworkCredential().Password
+    try {
+        & .\.venv\Scripts\python.exe test_cartrack.py --registration $env:CARTRACK_APPROVED_REGISTRATION --live --confirm-authorized --max-requests 2 --schema
+    } finally {
+        Remove-Item Env:CARTRACK_BASE_URL, Env:CARTRACK_APPROVED_REGISTRATION, Env:CARTRACK_API_USERNAME, Env:CARTRACK_API_PASSWORD -ErrorAction SilentlyContinue
+        Remove-Variable credential
+    }
+}
+```
+
+[Cartrack authentication](https://developer.cartrack.com/docs/fleet-api-general/authentication/) · [Regional base URLs](https://developer.cartrack.com/docs/fleet-api-general/base-url/) · [Exact registration lookup](https://developer.cartrack.com/docs/fleet-api/get-vehicles-list/) · [Latest vehicle status](https://developer.cartrack.com/docs/fleet-api/get-vehicles-status-location-fuel-odometer-and-more/) · [OpenAPI specification](https://developer.cartrack.com/openapi/openapi.yaml) · [Rate limits](https://developer.cartrack.com/docs/fleet-api-general/rate-limiting/)
+
+## Track a vehicle and preview routes
+
+Start the local server in mock mode and retrieve **10 Dec 2026** in Daily Trips. Click **Track Vehicle** on the first fictional trip to see the vehicle, pickup and drop-off, illustrative driving estimates, and the route. Other fictional rows demonstrate missing or stale GPS. Use **Fit markers**, **Recenter on vehicle**, and **Expand map** to adjust the view.
+
+```powershell
+& .\.venv\Scripts\python.exe -m SCHOOL.backend
+```
+
+Leaflet 1.9.4 is served locally. The offline fallback uses the [Natural Earth Singapore-area outline](https://www.naturalearthdata.com/about/terms-of-use/). After reviewing the OneMap terms and registering as required, add `--onemap-preview` to download street tiles for the fictional fixtures. Mock Search and Routing remain offline. The OneMap logo and attribution appear when its tiles are enabled.
+
+### Enable OneMap for authorised live trips
+
+The existing live Cartrack command continues to display GPS with the offline outline. To enable real street tiles, address search and driving routes, obtain approval that covers transferring trip locations, vehicle coordinates and map viewport information to OneMap. Confirm any required data-owner or individual permissions under [OneMap's terms](https://www.onemap.gov.sg/legal/termsofuse.html). Register a OneMap account and issue an access token using the [official authentication instructions](https://www.onemap.gov.sg/apidocs/authentication). Set `ONEMAP_API_TOKEN` in the local server environment or the repository's ignored `.env`. Restart after rotating the token.
+
+```powershell
+& .\.venv\Scripts\python.exe -m SCHOOL.backend --live --live-cartrack --live-onemap --confirm-onemap-data-transfer
+```
+
+The server sends a postal code or validated street query to [OneMap Search](https://www.onemap.gov.sg/apidocs/search). It accepts a single exact result. [OneMap Routing](https://www.onemap.gov.sg/apidocs/routing) receives coordinates and the driving mode only. Route distances and durations come from the provider's response. These are driving estimates. Live traffic coverage has not been verified. The browser requests street tiles only in the fictional preview or when live data transfer has been enabled. It receives neither the OneMap token nor Cartrack credentials.
+
+Live trip phase remains unverified by default. The dashboard labels separate driving legs and suppresses active ETA for historical, future, complete and cancelled trips. The portal's `trip_progress` is used for route detail text only. If the School Trips API owner confirms that `is_picked_up=true` means the vehicle is ready to proceed to drop-off and `false` means the pickup is still the current destination for the trip categories in use, add `--verified-pickup-flag` to select the current ETA automatically. Ambiguous or missing values still produce separate legs. Stale or missing GPS cannot produce a current vehicle ETA.
+
+Vehicle position, speed and ignition refresh together every **30 seconds** while the panel is open. Driving estimates refresh separately every **90 seconds**. Override those intervals with `--tracking-refresh-seconds` (15–300) and `--route-refresh-seconds` (30–600). Closing the panel aborts the browser request and stops future refreshes. The server rejects overlapping tracking calls for the same trip. Stop lookups are cached briefly in memory. GPS snapshots and routes are never logged or written to disk. The existing optional Cartrack check budget and per-minute throttling still apply.
+
+### Run the routing and refresh tests
+
+```powershell
+& .\.venv\Scripts\python.exe -m unittest discover -s tests
+& .\.venv\Scripts\python.exe -m unittest discover -s SCHOOL/tests
+node --test tests/test_vehicle_refresh.cjs
+```
+
+The JavaScript refresh test uses Node.js 18 or later. Tests use fictional data and stub network calls.
 
 ## Project structure
 

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; form-action 'none'; object-src 'none'">
   <title>Upcoming Arrangements | School Ops</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -218,6 +219,32 @@
           </div>
           <ul id="daily-compact-panel" class="schedule-list" aria-label="Compact daily trips" hidden></ul>
         </section>
+        <dialog id="vehicle-tracking-dialog" class="vehicle-tracking-dialog" aria-labelledby="vehicle-tracking-heading">
+          <div class="vehicle-tracking-header">
+            <div>
+              <h2 id="vehicle-tracking-heading">Track Vehicle</h2>
+              <p id="vehicle-tracking-mode" class="supporting-text"></p>
+            </div>
+            <button type="button" class="button secondary" id="vehicle-tracking-close" autofocus>Close</button>
+          </div>
+          <p id="vehicle-tracking-message" role="status"></p>
+          <dl id="vehicle-tracking-details" class="detail-grid"></dl>
+          <div id="vehicle-map-section" hidden>
+            <div class="vehicle-map-controls" role="group" aria-label="Map controls">
+              <button type="button" class="button secondary" id="vehicle-map-recenter">Recenter on vehicle</button>
+              <button type="button" class="button secondary" id="vehicle-map-fit">Fit markers</button>
+              <button type="button" class="button secondary" id="vehicle-map-expand" aria-expanded="false">Expand map</button>
+            </div>
+            <div id="vehicle-map" aria-label="Map showing the vehicle and trip stops"></div>
+            <p id="vehicle-map-note" class="supporting-text" role="status"></p>
+            <div class="vehicle-map-legend" aria-label="Map legend">
+              <span class="vehicle-dot">Vehicle</span><span class="pickup-dot">Pickup</span><span class="dropoff-dot">Drop-off</span>
+            </div>
+          </div>
+          <p id="vehicle-route-message" class="supporting-text" role="status"></p>
+          <dl id="vehicle-route-active" class="detail-grid"></dl>
+          <ul id="vehicle-route-legs" class="vehicle-route-legs"></ul>
+        </dialog>
         <noscript><p>Enable JavaScript to load Daily Trips.</p></noscript>
       </section>
 
@@ -334,6 +361,9 @@
   <script src="schedule-mapping.js"></script>
   <script src="dashboard-ui.js"></script>
   <script src="trip-remarks.js"></script>
+  <script src="vendor/leaflet.js"></script>
+  <script src="vehicle-map.js"></script>
+  <script src="vehicle-tracking.js"></script>
   <script src="daily-trips.js"></script>
   <script src="arrangement-data.js"></script>
   <script src="arrangements.js"></script>
