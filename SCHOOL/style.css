@@ -421,7 +421,14 @@ input:disabled, select:disabled { background: var(--sidebar); color: var(--muted
 
 .daily-live-mode { max-width: none; background: #fffbeb; color: var(--warning-text); }
 #daily-summary { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-.status-cancelled { color: var(--void-text); background: var(--void-bg); }
+.status-in-progress { color: #1e40af; background: #dbeafe; }
+.daily-progress-text { color: #1e40af; }
+.daily-driver-details summary { color: var(--accent-hover); cursor: pointer; font-weight: 600; }
+.daily-driver-details summary.daily-driver-missing { color: var(--warning-text); }
+.daily-driver-fields { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.daily-driver-fields dt { color: var(--muted); font-weight: 600; }
+.daily-driver-fields dd { margin: 0 0 4px; }
+.daily-compact-driver { padding: 8px 10px; border-top: 1px solid var(--border); }
 .daily-status-breakdown { margin-bottom: 12px; font-size: 13px; }
 .daily-status-breakdown summary { color: var(--accent-hover); cursor: pointer; }
 .daily-status-breakdown dl { display: grid; gap: 4px 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-top: 6px; }

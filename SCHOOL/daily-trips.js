@@ -2,7 +2,7 @@
 
 (function dailyTrips() {
   const get = (id) => document.getElementById(id);
-  const { element, icon, detailItem, statusKinds, statusKind, statusPill } = DashboardUI;
+  const { element, icon, detailItem, statusKind, statusPill } = DashboardUI;
   const dateField = get("daily-date");
   const filters = get("daily-filters");
   const search = get("daily-search");
@@ -24,15 +24,20 @@
   const notes = createTripRemarks({ render: renderTrips });
   const retrieveButton = get("daily-retrieve-button");
   const statusBreakdown = get("daily-status-breakdown");
-  const dailyStatusLabels = { pending: "Pending", complete: "Complete", void: "Void", cancelled: "Cancelled" };
-  const dailyStatusKinds = [...statusKinds, "cancelled", "other"];
+  const dailyStatusLabels = { complete: "Complete", "in-progress": "In Progress", void: "Void", pending: "Pending" };
+  const dailyStatusKinds = [...Object.keys(dailyStatusLabels), "other"];
   const statusAliases = new Map([
     ["completed", "complete"],
-    ["cancelled", "cancelled"],
-    ["canceled", "cancelled"],
-    // Confirmed portal codes. Other codes stay visible under Other / Unknown.
+    ["in progress", "in-progress"],
+    ["trip in progress", "in-progress"],
+    ["cancelled", "void"],
+    ["canceled", "void"],
+    ["driver assigned", "pending"],
     ["trip_status_completed", "complete"],
-    ["trip_status_cancelled", "cancelled"]
+    ["trip_status_in_progress", "in-progress"],
+    ["trip_status_cancelled", "void"],
+    ["trip_status_pending", "pending"],
+    ["trip_status_driver_assigned", "pending"]
   ]);
   const dateDisplay = new Intl.DateTimeFormat("en-SG", {
     timeZone: "Asia/Singapore", day: "numeric", month: "short", year: "numeric"
@@ -99,7 +104,9 @@
       driverMissing: !record.driver_name?.trim(),
       searchText: Object.entries(record)
         .filter(([key, value]) => key !== "internal_remark" && typeof value === "string")
-        .map(([, value]) => value).join("\n").toLowerCase()
+        .map(([, value]) => value)
+        .concat(dailyStatusLabels[dailyStatusKind(record.trip_status ?? "")] ?? "")
+        .join("\n").toLowerCase()
     };
   }
 
@@ -212,10 +219,30 @@
   }
 
   function statusBadge(trip) {
-    const pill = statusPill(trip.trip_status ?? "");
-    const kind = dailyStatusKind(trip.trip_status ?? "");
-    if (kind !== "other") pill.classList.add(`status-${kind}`);
+    const raw = trip.trip_status ?? "";
+    const kind = dailyStatusKind(raw);
+    if (!dailyStatusLabels[kind]) return statusPill(raw);
+    const pill = element("span", dailyStatusLabels[kind], `status-pill status-${kind}`);
+    pill.title = raw;
     return pill;
+  }
+
+  function driverDetails(trip) {
+    const details = element("details", undefined, "daily-driver-details");
+    details.append(element("summary", trip.driverMissing ? "Driver information missing" : trip.driver_name,
+      trip.driverMissing ? "daily-driver-missing" : ""));
+    const fields = [
+      ["Phone", trip.driver_phone], ["Plate number", trip.driver_plate_number],
+      ["Vehicle", trip.driver_car_type || trip.vehicle_type], ["Driver group", trip.driver_group_name]
+    ].filter(([, value]) => value?.trim());
+    if (fields.length) {
+      const list = element("dl", undefined, "daily-driver-fields");
+      for (const [label, value] of fields) list.append(detailItem(label, value));
+      details.append(list);
+    } else {
+      details.append(element("p", "No additional driver details supplied", "supporting-text"));
+    }
+    return details;
   }
 
   function bindDetails(trip, button, details, target) {
@@ -242,8 +269,8 @@
     button.append(element("span", name), icon("chevron", "trip-chevron"));
     const nameCell = element("td", undefined, "daily-frozen-name");
     nameCell.append(button);
-    const driverCell = element("td", trip.driverMissing ? "Driver information missing" : trip.driver_name,
-      trip.driverMissing ? "daily-driver-missing" : "");
+    const driverCell = element("td");
+    driverCell.append(driverDetails(trip));
     const statusCell = element("td");
     statusCell.append(statusBadge(trip));
     const portalCell = element("td");
@@ -289,7 +316,9 @@
     const details = element("div", undefined, "trip-details");
     details.id = `daily-compact-details-${index}`;
     bindDetails(trip, button, details, details);
-    item.append(button, remarks, details);
+    const driver = element("div", undefined, "daily-compact-driver");
+    driver.append(driverDetails(trip));
+    item.append(button, remarks, driver, details);
     fragment.append(item);
   }
 

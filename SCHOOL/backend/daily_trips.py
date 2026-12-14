@@ -1,5 +1,6 @@
 """Adapt the existing fictional provider to the reusable trip pipeline."""
 
+import re
 from collections import Counter
 
 from trip_normalization import normalize_trip
@@ -16,7 +17,7 @@ def portal_shaped_mock(record):
         **{key: value for key, value in record.items() if key != "mock_details"},
         "pickup_time": mock.get("scheduled_pickup_time"),
         "trip_status": mock.get("trip_status"),
-        "driver_details": {"driver_name": mock.get("driver_name")},
+        "driver_details": {**record.get("driver_details", {}), "driver_name": mock.get("driver_name")},
         "first_location": mock.get("pickup_location"),
         "dropoff_location": mock.get("dropoff_location"),
         "mock_pax": mock.get("pax"),
@@ -74,12 +75,30 @@ def staff_warning(warning):
     return f"{prefix}. {detail}"
 
 
-def display_vehicle_type(record, vehicle_type):
-    if vehicle_type and vehicle_type.strip():
-        return vehicle_type
+def driver_fields(record):
     driver = record.get("driver_details")
-    car_type = driver.get("car_type") if isinstance(driver, dict) else None
-    return car_type if isinstance(car_type, str) and car_type.strip() else None
+    if not isinstance(driver, dict):
+        driver = {}
+
+    fields = {}
+    for source, target in (
+        ("phone", "driver_phone"), ("plate_number", "driver_plate_number"),
+        ("driver_group_name", "driver_group_name"), ("car_type", "driver_car_type"),
+    ):
+        value = driver.get(source)
+        fields[target] = value if isinstance(value, str) and value.strip() else None
+    return fields
+
+
+def summary_matches_stop(summary, address):
+    summary_text = " ".join(summary.casefold().split())
+    address_text = " ".join(address.casefold().split())
+    if summary_text == address_text:
+        return True
+
+    # A postal-only summary can duplicate the postal code in a fuller address.
+    postal = re.fullmatch(r"(?:singapore )?([0-9]{6})", summary_text)
+    return bool(postal and re.search(rf"\b{postal[1]}\b", address_text))
 
 
 def route_details(record, trip):
@@ -100,11 +119,18 @@ def route_details(record, trip):
         lines.append(f"{label}: {address}")
         listed_endpoints.add((label, address.strip()))
 
-    pickup, dropoff = trip["first_location"], trip["dropoff_location"]
-    if pickup and pickup.strip() and ("Pickup", pickup.strip()) not in listed_endpoints:
-        lines.insert(0, f"Pickup: {pickup}")
-    if dropoff and dropoff.strip() and ("Drop-off", dropoff.strip()) not in listed_endpoints:
-        lines.append(f"Drop-off: {dropoff}")
+    for label, summary in (("Pickup", trip["first_location"]), ("Drop-off", trip["dropoff_location"])):
+        if not summary or not summary.strip():
+            continue
+        endpoints = [address for role, address in listed_endpoints if role == label]
+        if any(summary_matches_stop(summary, address) for address in endpoints):
+            continue
+        if endpoints:
+            lines.append(f"{label} summary: {summary}")
+        elif label == "Pickup":
+            lines.insert(0, f"{label}: {summary}")
+        else:
+            lines.append(f"{label}: {summary}")
     if trip["vehicle_type"] and trip["vehicle_type"].strip():
         lines.append(f"Vehicle: {trip['vehicle_type']}")
     return "\n".join(lines) or None
@@ -118,7 +144,9 @@ def report_daily_schedule(fetch_page, payload, service_date, *, mode, max_pages)
         trip, warnings = normalize_trip(record)
         field_warnings.update(warnings)
         if trip is not None:
-            trip["vehicle_type"] = display_vehicle_type(record, trip["vehicle_type"])
+            trip.update(driver_fields(record))
+            if not (trip["vehicle_type"] or "").strip():
+                trip["vehicle_type"] = trip["driver_car_type"]
             trip["route_details"] = route_details(record, trip)
             # No portal passenger-count field has been confirmed.
             mock_pax = record.get("mock_pax") if mode == "mock" else None

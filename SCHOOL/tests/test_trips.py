@@ -121,6 +121,7 @@ class DailyScheduleTests(unittest.TestCase):
         self.assertEqual(len(data["records"]), 24)
         self.assertEqual(data["records"][0]["pickup_time"], "07:00")
         self.assertEqual(data["records"][0]["pax"], "2")
+        self.assertEqual(data["records"][0]["driver_plate_number"], "DEMO-PLATE")
         self.assertEqual(data["records"][0]["route_details"].splitlines(), [
             "Pickup: Juniper Court", "Drop-off: Cedarbridge Academy Gate A", "Vehicle: Minibus",
         ])

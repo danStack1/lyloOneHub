@@ -170,7 +170,7 @@ class InternalRemarksTests(TestCase):
         self.assertIsNone(last_trip["pax"])
         self.assertEqual(last_trip["route_details"].splitlines(), [
             "Pickup: Fictional first pickup", "Additional Stop: Fictional second stop",
-            "Drop-off: Fictional intermediate drop-off", "Drop-off: Fictional final drop-off",
+            "Drop-off: Fictional intermediate drop-off", "Drop-off summary: Fictional final drop-off",
             "Vehicle: Minibus",
         ])
         self.assertNotIn("Fictional name", str(last_trip))
@@ -192,6 +192,35 @@ class InternalRemarksTests(TestCase):
         self.assertEqual(trip["route_details"].splitlines(), [
             "Pickup: Fictional pickup", "Drop-off: Fictional drop-off", "Vehicle: seater_7",
         ])
+
+    def test_route_distinguishes_summaries_from_stops_and_deduplicates_postal_codes(self):
+        live = self.live()
+        reply = self.live_reply()
+        reply.json.return_value["data"]["lists"][0].update({
+            "first_location": "Fictional Towers", "dropoff_location": "123456",
+            "car_service_tier": "Standard 5 Seater",
+            "driver_details": {
+                "driver_name": "Fictional driver", "phone": "0000 0000", "plate_number": "DEMO-PLATE",
+                "driver_group_name": "Fictional group", "car_type": "seater_7", "source_type": "private test",
+            },
+            "trip_progress": {"progress_status": [
+                {"passenger_action": "Pick Up", "address": "5 Fictional Way, Singapore 123456"},
+                {"passenger_action": "Additional Stop", "address": "6 Fictional Road"},
+                {"passenger_action": "Drop Off", "address": "Singapore 123456"},
+            ]},
+        })
+        with patch.object(requests.Session, "post", return_value=reply):
+            trip = live.get(TRIPS).get_json()["records"][0]
+        self.assertEqual(trip["route_details"].splitlines(), [
+            "Pickup: 5 Fictional Way, Singapore 123456", "Additional Stop: 6 Fictional Road",
+            "Drop-off: Singapore 123456", "Pickup summary: Fictional Towers", "Vehicle: Standard 5 Seater",
+        ])
+        self.assertEqual(trip["driver_phone"], "0000 0000")
+        self.assertEqual(trip["driver_plate_number"], "DEMO-PLATE")
+        self.assertEqual(trip["driver_group_name"], "Fictional group")
+        self.assertEqual(trip["driver_car_type"], "seater_7")
+        self.assertNotIn("private test", str(trip))
+        self.assertIsNone(trip["pax"])
 
     def test_database_failures_are_safe_and_do_not_erase_notes(self):
         self.save("Fictional original")

@@ -23,6 +23,7 @@
     "car_service_tier": "Minibus",
     "category": "To school",
     "customer_details": {"name":"Morgan Brook"},
+    "driver_details": {"phone":"0000 0000","plate_number":"DEMO-PLATE","driver_group_name":"Fictional school team","car_type":"Minibus"},
     "created_at": "2026-12-08T18:25:00+08:00",
     "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "pax":2, "operational_warnings":[]}
   },
@@ -257,6 +258,7 @@
     "car_service_tier": "Van",
     "category": "School transfer",
     "customer_details": {"name":"Morgan Brook"},
+    "driver_details": {"phone":"0000 0000","plate_number":"DEMO-PLATE","driver_group_name":"Fictional school team","car_type":"Minibus"},
     "created_at": "2026-12-11T18:25:00+08:00",
     "mock_details": {"trip_date":"2026-12-11", "scheduled_pickup_time":null, "trip_status":"Pending", "driver_name":null, "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":["Driver assignment missing", "Pickup time unavailable"]}
   }
