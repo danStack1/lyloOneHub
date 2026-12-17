@@ -8,7 +8,9 @@ function createTripRemarks({ render }) {
   const message = document.getElementById("daily-remarks-message");
   const drafts = new Map();
   let settings = {};
-  let serviceDate = "";
+  let trips = [];
+  const editorTrips = new WeakMap();
+  const keyFor = (trip) => trip.remark_key || trip.rowKey;
   let saving = false;
 
   function updateActions() {
@@ -23,8 +25,8 @@ function createTripRemarks({ render }) {
     message.classList.toggle("daily-remarks-error", error);
   }
 
-  function setSchedule(date, options = {}) {
-    serviceDate = date;
+  function setSchedule(options = {}, records = []) {
+    trips = records;
     settings = options;
     drafts.clear();
     feedback(options.message ?? "");
@@ -32,24 +34,35 @@ function createTripRemarks({ render }) {
   }
 
   function value(trip) {
-    return drafts.get(trip.trip_id)?.text ?? trip.internal_remark ?? "";
+    return drafts.get(keyFor(trip))?.text ?? trip.internal_remark ?? "";
   }
 
   function field(trip) {
-    if (!settings.editable) return DashboardUI.element("span", value(trip) || "—", "daily-remark-value");
+    if (!trip.remarkEditable) return DashboardUI.element("span", value(trip) || "—", "daily-remark-value");
 
     const editor = DashboardUI.element("textarea", undefined, "daily-remarks-editor");
     editor.rows = 2;
     editor.maxLength = settings.max_length;
     editor.value = value(trip);
     editor.readOnly = saving;
-    editor.placeholder = "Add internal remark";
-    editor.setAttribute("aria-label", `Internal remarks for trip ${trip.trip_id}`);
-    editor.classList.toggle("is-unsaved", drafts.has(trip.trip_id));
+    const key = keyFor(trip);
+    const scope = trip.remark_key?.split(":")[0];
+    const label = scope ? `Internal remark shared by this ${scope}` : "Internal remark for this trip";
+    editor.placeholder = label;
+    editor.title = label;
+    editor.setAttribute("aria-label", label);
+    editorTrips.set(editor, trip);
+    editor.classList.toggle("is-unsaved", drafts.has(key));
     editor.addEventListener("input", () => {
-      if (editor.value === (trip.internal_remark ?? "")) drafts.delete(trip.trip_id);
-      else drafts.set(trip.trip_id, { trip, text: editor.value });
-      editor.classList.toggle("is-unsaved", drafts.has(trip.trip_id));
+      if (editor.value === (trip.internal_remark ?? "")) drafts.delete(key);
+      else drafts.set(key, { trip, text: editor.value });
+      for (const peer of document.querySelectorAll(".daily-remarks-editor")) {
+        const peerTrip = editorTrips.get(peer);
+        if (keyFor(peerTrip) === key) {
+          if (peer !== editor) peer.value = value(peerTrip);
+          peer.classList.toggle("is-unsaved", drafts.has(key));
+        }
+      }
       updateActions();
     });
     return editor;
@@ -81,22 +94,29 @@ function createTripRemarks({ render }) {
     feedback("Saving internal remarks…");
     let saved = false;
     try {
-      const response = await fetch("/api/school/internal-remarks", {
+      const response = await DashboardUI.request("/api/school/internal-remarks", {
         method: "POST",
         mode: "same-origin",
-        credentials: "omit",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          date: serviceDate,
-          remarks: entries.map(({ trip, text }) => ({ trip_id: trip.trip_id, text }))
+          remarks: entries.map(({ trip, text }) => ({
+            date: trip.serviceDate, trip_id: trip.trip_id, version: trip.remark_version, text
+          }))
         })
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok || payload?.saved !== entries.length) {
+      if (!response.ok || payload?.saved !== entries.length || payload.versions?.length !== entries.length) {
         throw new Error(payload?.error || "The app could not confirm the save.");
       }
-      for (const { trip, text } of entries) trip.internal_remark = text;
+      entries.forEach((entry, index) => { entry.version = payload.versions[index]; });
+      for (const trip of trips) {
+        const savedNote = drafts.get(keyFor(trip));
+        if (savedNote) {
+          trip.internal_remark = savedNote.text;
+          trip.remark_version = savedNote.version;
+        }
+      }
       drafts.clear();
       saved = true;
       feedback(`Saved ${entries.length} internal ${entries.length === 1 ? "remark" : "remarks"}.`);

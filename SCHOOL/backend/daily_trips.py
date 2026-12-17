@@ -5,6 +5,7 @@ from collections import Counter
 from trip_normalization import normalize_trip
 from trip_pagination import TripRetrievalError, retrieve_trips
 
+from .internal_remarks import shared_remark_key
 from .trip_provider import TripProviderUnavailable, TripQuery
 
 
@@ -136,6 +137,9 @@ def report_daily_schedule(fetch_page, payload, service_date, *, mode, max_pages)
         field_warnings.update(warnings)
         if trip is not None:
             trip.update(driver_fields(record))
+            trip["remark_key"] = shared_remark_key(record)
+            vertical = record.get("business_vertical")
+            trip["business_vertical"] = vertical if isinstance(vertical, str) else None
             if not (trip["vehicle_type"] or "").strip():
                 trip["vehicle_type"] = trip["driver_car_type"]
             stops = list(ordered_route_stops(record))
@@ -144,9 +148,9 @@ def report_daily_schedule(fetch_page, payload, service_date, *, mode, max_pages)
             trip["routing_dropoff"] = routing_address(stops, "Drop-off", trip["dropoff_location"])
             pickup_flag = record.get("is_picked_up")
             trip["portal_pickup_flag"] = "yes" if pickup_flag is True else "no" if pickup_flag is False else None
-            # No portal passenger-count field has been confirmed.
+            # Live passenger counts are loaded separately from authorised Trip Details.
             mock_pax = record.get("mock_pax") if mode == "mock" else None
-            trip["pax"] = str(mock_pax) if type(mock_pax) is int and mock_pax >= 0 else None
+            trip["pax"] = mock_pax if type(mock_pax) is int and mock_pax >= 0 else None
             normalized.append(trip)
 
     complete = result.complete and len(normalized) == result.reported_total

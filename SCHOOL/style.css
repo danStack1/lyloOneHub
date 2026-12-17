@@ -241,7 +241,12 @@ input:disabled, select:disabled { background: var(--sidebar); color: var(--muted
   background: var(--surface);
   font-size: 13px;
 }
-.daily-filter-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.daily-filter-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.daily-pax-min { width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--surface); font: inherit; color: var(--text); }
+.daily-pax-tools { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 8px; }
+.daily-pax-value { font-variant-numeric: tabular-nums; }
+.daily-pax-failed { display: block; color: var(--warning-text); }
 .daily-error { border-color: var(--void-bg); background: #fff7f7; }
 .daily-error .empty-heading { color: var(--void-text); }
 .daily-warnings { margin: 0; padding-left: 18px; color: var(--warning-text); }
@@ -422,6 +427,8 @@ input:disabled, select:disabled { background: var(--sidebar); color: var(--muted
 .daily-live-mode { max-width: none; background: #fffbeb; color: var(--warning-text); }
 #daily-summary { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .status-in-progress { color: #1e40af; background: #dbeafe; }
+.status-driver-assigned { color: #155e75; background: #cffafe; }
+.daily-assigned-text { color: #155e75; }
 .daily-progress-text { color: #1e40af; }
 .daily-driver-details summary { color: var(--accent-hover); cursor: pointer; font-weight: 600; }
 .daily-driver-details summary.daily-driver-missing { color: var(--warning-text); }
@@ -460,26 +467,92 @@ input:disabled, select:disabled { background: var(--sidebar); color: var(--muted
 
 .vehicle-track-button { margin-top: 6px; font-size: 12px; }
 .vehicle-tracking-dialog {
-  width: min(690px, calc(100% - 24px)); max-height: calc(100vh - 24px); margin: auto;
-  padding: 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  width: min(940px, calc(100% - 24px)); max-height: calc(100dvh - 24px); margin: auto;
+  padding: clamp(12px, 2vw, 20px); border: 1px solid var(--border); border-radius: 16px;
   background: var(--surface); color: var(--text); overflow: auto;
 }
-.vehicle-tracking-dialog::backdrop { background: rgb(15 23 42 / 40%); }
-.vehicle-tracking-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.vehicle-tracking-header h2 { font-size: 20px; }
-#vehicle-tracking-message { margin-bottom: 8px; }
-#vehicle-tracking-details:empty { display: none; }
-#vehicle-tracking-details { margin-bottom: 10px; overflow-wrap: anywhere; }
-#vehicle-map { width: 100%; height: clamp(260px, 43vh, 420px); border: 1px solid var(--border); border-radius: var(--radius); background: #e8f1fb; }
-.vehicle-map-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
-.vehicle-tracking-dialog.vehicle-map-expanded { width: min(1200px, calc(100% - 24px)); }
-.vehicle-map-expanded #vehicle-map { height: clamp(300px, 65vh, 680px); }
-.vehicle-map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; font-size: 12px; }
-.vehicle-map-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--dot); }
-.vehicle-dot { --dot: #2563eb; }
-.pickup-dot { --dot: #15803d; }
-.dropoff-dot { --dot: #b91c1c; }
+.vehicle-tracking-dialog[open] { animation: tracker-enter 200ms ease-out both; }
+.vehicle-tracking-dialog[open].is-closing { animation: tracker-exit 180ms ease-in both; pointer-events: none; }
+.vehicle-tracking-dialog::backdrop { background: rgb(15 23 42 / 32%); animation: tracker-fade-in 200ms ease-out both; }
+.vehicle-tracking-dialog.is-closing::backdrop { animation: tracker-fade-out 180ms ease-in both; }
+@keyframes tracker-enter { from { opacity: 0; translate: 0 20px; } }
+@keyframes tracker-exit { to { opacity: 0; translate: 0 20px; } }
+@keyframes tracker-fade-in { from { opacity: 0; } }
+@keyframes tracker-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .vehicle-tracking-dialog[open], .vehicle-tracking-dialog[open].is-closing,
+  .vehicle-tracking-dialog::backdrop, .vehicle-tracking-dialog.is-closing::backdrop { animation: none; }
+}
+.vehicle-tracking-header, .vehicle-journey-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px;
+}
+.vehicle-tracking-eyebrow { color: var(--muted); font-size: 12px; font-weight: 600; }
+.vehicle-tracking-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.vehicle-tracking-title h2 { font-size: 22px; overflow-wrap: anywhere; }
+.vehicle-gps-indicator {
+  border-radius: 99px; padding: 3px 8px; background: #eef2f7; color: #475569;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.vehicle-gps-indicator.is-live { background: #dcfce7; color: #166534; }
+.vehicle-gps-indicator.is-live::before { content: ""; display: inline-block; width: 7px; height: 7px;
+  margin-right: 5px; border-radius: 50%; background: #15803d; }
+.vehicle-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); border: 1px solid var(--border);
+  border-radius: 12px; background: #f8fafc; margin-bottom: 6px; }
+.vehicle-route-metrics, .vehicle-telemetry { display: grid; align-items: center; gap: 8px; padding: 10px 12px; }
+.vehicle-route-metrics { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .55fr); }
+.vehicle-telemetry { grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.65fr) minmax(0, 1.55fr); border-left: 1px solid var(--border); }
+.vehicle-overview dt { font-size: 11px; font-weight: 600; color: var(--muted); }
+.vehicle-overview dd { font-weight: 650; margin: 0; overflow-wrap: anywhere; }
+.vehicle-overview .vehicle-eta dd { color: #1d4ed8; font-size: 27px; line-height: 1.25; }
+#vehicle-tracking-message { margin-bottom: 6px; }
+.vehicle-map-frame { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+#vehicle-map { width: 100%; height: clamp(300px, 100dvh - 365px, 550px); background: #e9eff3; }
+.vehicle-tracking-dialog.vehicle-map-expanded {
+  width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0;
+}
+.vehicle-map-expanded #vehicle-map { height: clamp(480px, 66dvh, 740px); }
+.vehicle-map-controls { position: absolute; z-index: 1001; top: 10px; right: 10px; display: grid; gap: 3px;
+  padding: 3px; background: white; border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 2px 6px #0f172a15; }
+.vehicle-map-controls button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 5px;
+  background: white; color: var(--text); cursor: pointer; font-size: 19px; }
+.vehicle-map-controls button:hover { background: #eff6ff; }
+.vehicle-map-controls button:disabled { opacity: .42; cursor: default; }
+.vehicle-map-controls .icon { width: 17px; height: 17px; }
+.vehicle-map-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 5px 0 9px; }
+.vehicle-map-warning { color: #92400e; }
 .onemap-attribution-logo { width: 20px; height: 20px; vertical-align: middle; }
-#vehicle-route-active:empty, .vehicle-route-legs:empty { display: none; }
-#vehicle-route-active { margin-top: 6px; }
-.vehicle-route-legs { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.tracking-gl-pin { width: 32px; height: 32px; }
+.tracking-gl-pin .fleet-pin-content { position: absolute; left: 0; }
+.tracking-gl-pin.label-left .fleet-pin-content { left: auto; right: 0; flex-direction: row-reverse; }
+.fleet-pin-content { display: flex; align-items: center; gap: 5px; width: max-content; }
+.fleet-pin { display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; color: white;
+  width: 32px; height: 32px; box-shadow: 0 1px 5px #0f172a30; font-weight: 700; }
+.fleet-pin-vehicle { background: #2563eb; box-shadow: 0 0 0 6px rgb(37 99 235 / 19%); }
+.fleet-pin-pickup { background: #15803d; }
+.fleet-pin-dropoff { background: #b91c1c; }
+.fleet-pin-stop { background: #475569; }
+.fleet-pin-label { color: #1e293b; background: #fff; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: 12px; font-weight: 650; box-shadow: 0 1px 3px #0f172a20; max-width: min(190px, 37vw);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-stop-popup { display: grid; gap: 4px; max-width: min(245px, 55vw); overflow-wrap: anywhere; }
+.fleet-car-glyph { width: 19px; height: 19px; }
+.vehicle-journey { padding-top: 8px; border-top: 1px solid var(--border); }
+.vehicle-journey-header { align-items: baseline; margin-bottom: 4px; }
+.vehicle-journey-header h3 { font-size: 14px; }
+.vehicle-journey-timeline { margin: 0 0 8px 6px; padding: 0 0 0 16px; border-left: 1px solid #cbd5e1; list-style: none; }
+.vehicle-journey-timeline li { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: 8px; padding-block: 4px; overflow-wrap: anywhere; }
+.vehicle-journey-timeline li::before { content: ""; position: absolute; left: -21px; top: 9px;
+  width: 9px; height: 9px; border-radius: 50%; background: var(--journey-dot); }
+.vehicle-journey-pickup { --journey-dot: #15803d; }
+.vehicle-journey-dropoff { --journey-dot: #b91c1c; }
+.vehicle-journey-stop { --journey-dot: #475569; }
+.vehicle-journey-timeline small { grid-column: 2; }
+.vehicle-route-legs { margin: 5px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.vehicle-route-legs:empty { display: none; }
+@media (max-width: 640px) {
+  #vehicle-map { height: clamp(265px, 44dvh, 400px); }
+  .vehicle-map-expanded #vehicle-map { height: clamp(320px, 58dvh, 540px); }
+  .vehicle-overview { grid-template-columns: 1fr; }
+  .vehicle-telemetry { border-left: 0; border-top: 1px solid var(--border); }
+}

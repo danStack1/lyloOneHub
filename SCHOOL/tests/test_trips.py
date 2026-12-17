@@ -120,7 +120,7 @@ class DailyScheduleTests(unittest.TestCase):
             self.assertEqual(report[count], 24)
         self.assertEqual(len(data["records"]), 24)
         self.assertEqual(data["records"][0]["pickup_time"], "07:00")
-        self.assertEqual(data["records"][0]["pax"], "2")
+        self.assertEqual(data["records"][0]["pax"], 2)
         self.assertEqual(data["records"][0]["driver_plate_number"], "DEMO-PLATE")
         self.assertEqual(data["records"][0]["route_details"].splitlines(), [
             "Pickup: Juniper Court", "Drop-off: Cedarbridge Academy Gate A", "Vehicle: Minibus",
@@ -141,6 +141,12 @@ class DailyScheduleTests(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("error", response.get_json())
+
+    def test_mock_trips_are_available_in_january(self):
+        result = self.get_trips("2027-01-04").get_json()
+        self.assertTrue(result["retrieval"]["complete"])
+        self.assertEqual(result["records"][0]["trip_id"], "DEMO-030")
+        self.assertEqual(result["records"][0]["trip_status"], "Driver Assigned")
 
     def test_empty_date_is_complete(self):
         response = self.get_trips("2026-12-12")
@@ -256,11 +262,11 @@ class ControlledLiveTests(unittest.TestCase):
                 self.assertIn('data-trip-mode="live"', text)
                 self.assertNotIn("data-trip-end-date=", text)
             post.assert_not_called()
-            for selected in ("2026-12-10", "2026-12-14"):
+            for selected in ("2026-12-10", "2027-01-04", "2027-08-17"):
                 self.assertEqual(client.get(f"/api/school/trips?date={selected}").status_code, 200)
                 payload = post.call_args.kwargs["json"]
                 self.assertEqual((payload["start_date"], payload["end_date"]), (selected, selected))
-            self.assertEqual(post.call_count, 2)
+            self.assertEqual(post.call_count, 3)
 
     def test_live_mode_serves_safe_metadata_and_only_normalized_fields(self):
         trip = {"id": "fictional-1", "trip_status": "PORTAL_CUSTOM", "customer_details": {

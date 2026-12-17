@@ -23,7 +23,8 @@ class RoutingTests(TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.client = create_app({"TESTING": True, "REMARKS_DIR": directory.name}).test_client()
+        self.client = create_app({"TESTING": True, "REMARKS_DIR": directory.name},
+                                 tracking_options={"legacy_mock": True}).test_client()
 
     def test_search_prefers_exact_postal_and_caches_stop(self):
         provider = OneMapRouting("fictional-token")

@@ -38,5 +38,15 @@ const DashboardUI = (() => {
     return element("span", status.trim() ? status : "No status", kind ? `status-pill status-${kind}` : "status-pill");
   }
 
-  return { element, icon, detailItem, statusKinds, statusKind, statusPill };
+  // A new page gets an independent dashboard, even in another tab of the same browser.
+  const tabId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  function request(path, options) {
+    const headers = new Headers(options.headers);
+    headers.set("X-School-Dashboard", tabId);
+    return fetch(path, { ...options, headers, credentials: "same-origin" });
+  }
+
+  return { element, icon, detailItem, statusKinds, statusKind, statusPill, request };
 })();

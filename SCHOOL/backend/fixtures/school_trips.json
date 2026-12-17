@@ -6,7 +6,7 @@
     "category": "To school",
     "customer_details": {"name":"Avery Rowan"},
     "created_at": "2026-12-09T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-09", "scheduled_pickup_time":"08:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-09", "scheduled_pickup_time":"08:00", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },
   {
     "id": "DEMO-002",
@@ -25,7 +25,7 @@
     "customer_details": {"name":"Morgan Brook"},
     "driver_details": {"phone":"0000 0000","plate_number":"DEMO-PLATE","driver_group_name":"Fictional school team","car_type":"Minibus"},
     "created_at": "2026-12-08T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "pax":2, "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:00", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "pax":2, "operational_warnings":[]}
   },
   {
     "id": "DEMO-004",
@@ -39,6 +39,7 @@
   },
   {
     "id": "DEMO-005",
+    "project_id": "DEMO-PROJECT-005",
     "business_vertical": "school",
     "car_service_tier": "Van",
     "category": "To school",
@@ -54,7 +55,7 @@
     "customer_details": {"name":"Cameron Moss"},
     "driver_details": {"plate_number":"DEMO-STALE"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:30", "trip_status":"Pending", "driver_name":"Adrian Moss", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:30", "trip_status":"Driver Assigned", "driver_name":"Adrian Moss", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },
   {
     "id": "DEMO-007",
@@ -63,7 +64,7 @@
     "category": "Activity shuttle",
     "customer_details": {"name":"Casey Meadow"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:45", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"07:45", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
   },
   {
     "id": "DEMO-008",
@@ -81,7 +82,7 @@
     "category": "To school",
     "customer_details": {"name":"Ellis Slate"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"08:15", "trip_status":"Pending", "driver_name":"Casey Dale", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"08:15", "trip_status":"Driver Assigned", "driver_name":"Casey Dale", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },
   {
     "id": "DEMO-010",
@@ -90,7 +91,7 @@
     "category": "To school",
     "customer_details": {"name":"Blair Wren"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"08:30", "trip_status":"Pending", "driver_name":"Adrian Moss", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":["Confirm school gate before dispatch"]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"08:30", "trip_status":"Driver Assigned", "driver_name":"Adrian Moss", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":["Confirm school gate before dispatch"]}
   },
   {
     "id": "DEMO-011",
@@ -99,7 +100,7 @@
     "category": "To school",
     "customer_details": {"name":"Quinn Elm"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"08:45", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"08:45", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },
   {
     "id": "DEMO-012",
@@ -117,7 +118,7 @@
     "category": "Activity shuttle",
     "customer_details": {"name":"Micah Reed"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"10:10", "trip_status":"Pending", "driver_name":"Casey Dale", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"10:10", "trip_status":"Driver Assigned", "driver_name":"Casey Dale", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
   },
   {
     "id": "DEMO-014",
@@ -135,7 +136,7 @@
     "category": "From school",
     "customer_details": {"name":"Jamie Ford"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"12:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"12:00", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
   },
   {
     "id": "DEMO-016",
@@ -153,7 +154,7 @@
     "category": "From school",
     "customer_details": {"name":"Parker Ash"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"13:05", "trip_status":"Pending", "driver_name":"Casey Dale", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"13:05", "trip_status":"Driver Assigned", "driver_name":"Casey Dale", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
   },
   {
     "id": "DEMO-018",
@@ -162,7 +163,7 @@
     "category": "From school",
     "customer_details": {"name":"Charlie Vale"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"13:30", "trip_status":"Pending", "driver_name":"Adrian Moss", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"13:30", "trip_status":"Driver Assigned", "driver_name":"Adrian Moss", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
   },
   {
     "id": "DEMO-019",
@@ -171,7 +172,7 @@
     "category": "Activity shuttle",
     "customer_details": {"name":"Emery Field"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"14:00", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"14:00", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
   },
   {
     "id": "DEMO-020",
@@ -189,7 +190,7 @@
     "category": "From school",
     "customer_details": {"name":"Kai Alder"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"14:40", "trip_status":"Pending", "driver_name":"Casey Dale", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"14:40", "trip_status":"Driver Assigned", "driver_name":"Casey Dale", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
   },
   {
     "id": "DEMO-022",
@@ -198,7 +199,7 @@
     "category": "From school",
     "customer_details": {"name":"Ari Clover"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"15:00", "trip_status":"Pending", "driver_name":"Adrian Moss", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"15:00", "trip_status":"Driver Assigned", "driver_name":"Adrian Moss", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
   },
   {
     "id": "DEMO-023",
@@ -207,7 +208,7 @@
     "category": "From school",
     "customer_details": {"name":"Alex Fern"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"15:20", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"15:20", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Cedarbridge Academy Gate A", "dropoff_location":"Juniper Court", "operational_warnings":[]}
   },
   {
     "id": "DEMO-024",
@@ -225,7 +226,7 @@
     "category": "Activity shuttle",
     "customer_details": {"name":"Remy Lark"},
     "created_at": "2026-12-10T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"16:00", "trip_status":"Pending", "driver_name":"Casey Dale", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-10", "scheduled_pickup_time":"16:00", "trip_status":"Driver Assigned", "driver_name":"Casey Dale", "pickup_location":"Juniper Court", "dropoff_location":"Willow Sports Centre", "operational_warnings":[]}
   },
   {
     "id": "DEMO-026",
@@ -243,7 +244,7 @@
     "category": "To school",
     "customer_details": {"name":"Avery Rowan"},
     "created_at": "2026-12-11T18:25:00+08:00",
-    "mock_details": {"trip_date":"2026-12-11", "scheduled_pickup_time":"07:30", "trip_status":"Pending", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
+    "mock_details": {"trip_date":"2026-12-11", "scheduled_pickup_time":"07:30", "trip_status":"Driver Assigned", "driver_name":"Indigo Lane", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":[]}
   },
   {
     "id": "DEMO-028",
@@ -263,5 +264,15 @@
     "driver_details": {"phone":"0000 0000","plate_number":"DEMO-PLATE","driver_group_name":"Fictional school team","car_type":"Minibus"},
     "created_at": "2026-12-11T18:25:00+08:00",
     "mock_details": {"trip_date":"2026-12-11", "scheduled_pickup_time":null, "trip_status":"Pending", "driver_name":null, "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "operational_warnings":["Driver assignment missing", "Pickup time unavailable"]}
+  },
+  {
+    "id": "DEMO-030",
+    "project_id": "DEMO-PROJECT-005",
+    "business_vertical": "school",
+    "car_service_tier": "Van",
+    "category": "To school",
+    "customer_details": {"name":"Sage Alder"},
+    "created_at": "2026-12-29T09:00:00+08:00",
+    "mock_details": {"trip_date":"2027-01-04", "scheduled_pickup_time":"07:45", "trip_status":"Driver Assigned", "driver_name":"Jules Park", "pickup_location":"Juniper Court", "dropoff_location":"Cedarbridge Academy Gate A", "pax":3, "operational_warnings":[]}
   }
 ]

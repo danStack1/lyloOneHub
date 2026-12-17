@@ -48,6 +48,7 @@ class VehicleLocation:
     gps_updated: str | None
     ignition: bool | None
     idling: bool | None
+    bearing: int | None = None
 
     @property
     def has_coordinates(self):
@@ -188,6 +189,7 @@ def normalize_location(document, registration, *, vehicle_id=None, inspect_schem
     speed = vehicle.get("speed")
     ignition = vehicle.get("ignition")
     idling = vehicle.get("idling")
+    bearing = vehicle.get("bearing")
     for value, expected in ((updated, str), (speed, int), (ignition, bool), (idling, bool)):
         if value is not None and type(value) is not expected:
             raise CartrackError("Cartrack returned an invalid telemetry field.", http_status=status)
@@ -199,6 +201,7 @@ def normalize_location(document, registration, *, vehicle_id=None, inspect_schem
         gps_updated=updated,
         ignition=ignition,
         idling=idling,
+        bearing=bearing if type(bearing) is int and 0 <= bearing <= 360 else None,
     )
     return LookupResult(status, location, describe_schema(document) if inspect_schema else (), vehicle_found=True)
 
@@ -213,6 +216,7 @@ def retrieve_mock(registration=DEFAULT_MOCK_REGISTRATION, *, inspect_schema=Fals
         has_fix = registration != "DEMO002"
         data = [{
             "vehicle_id": 1, "registration": registration, "speed": 25, "ignition": True, "idling": False,
+            "bearing": 48 if registration == "DEMO001" else None,
             "location": {
                 "latitude": 1.25 if has_fix else None, "longitude": 103.75 if has_fix else None,
                 "updated": updated.isoformat(sep=" ", timespec="seconds") if has_fix else None,

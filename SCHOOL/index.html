@@ -3,13 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; object-src 'none'">
   <title>Upcoming Arrangements | School Ops</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-fleet-car" viewBox="0 0 20 20"><path d="M7 5 10 2l3 3 2 4v6l-2 1v2H7v-2l-2-1V9zM6 9h8M6 14h8"/><path d="M8 6h4"/></symbol>
+    <symbol id="icon-map-center" viewBox="0 0 20 20"><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="1.5"/><path d="M2 10h3m10 0h3M10 2v3m0 10v3"/></symbol>
+    <symbol id="icon-map-fit" viewBox="0 0 20 20"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4M8 8h4v4H8z"/></symbol>
+    <symbol id="icon-map-expand" viewBox="0 0 20 20"><path d="M12 3h5v5M8 17H3v-5M17 3l-5 5M3 17l5-5"/></symbol>
+    <symbol id="icon-map-collapse" viewBox="0 0 20 20"><path d="M17 3l-5 5m5 0h-5V3M3 17l5-5m-5 0h5v5"/></symbol>
     <symbol id="icon-bus" viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="12" rx="2"/><path d="M3 9h14M5 15v2m10-2v2M6 12h1m6 0h1M10 3v6M1 7v3m18-3v3"/></symbol>
     <symbol id="icon-overview" viewBox="0 0 20 20"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></symbol>
     <symbol id="icon-calendar" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M6 3v3m8-3v3M3 8.5h14M6 12h1m3 0h1m3 0h1"/></symbol>
@@ -114,6 +119,7 @@
           <div class="summary-card"><dt>Complete</dt><dd id="daily-complete" class="complete-text">0</dd></div>
           <div class="summary-card"><dt>In Progress</dt><dd id="daily-in-progress" class="daily-progress-text">0</dd></div>
           <div class="summary-card"><dt>Void</dt><dd id="daily-void" class="void-text">0</dd></div>
+          <div class="summary-card"><dt>Driver Assigned</dt><dd id="daily-driver-assigned" class="daily-assigned-text">0</dd></div>
           <div class="summary-card"><dt>Pending</dt><dd id="daily-pending" class="pending-text">0</dd></div>
           <div class="summary-card" id="daily-other-card" hidden><dt>Other / Unknown</dt><dd id="daily-other">0</dd></div>
         </dl>
@@ -125,11 +131,14 @@
 
         <form id="daily-date-form" class="import-bar daily-date-bar">
           <div class="daily-date-controls">
+            <label class="field" for="daily-month">Month</label>
+            <input type="month" id="daily-month" lang="en-SG" required aria-describedby="daily-date-hint">
+            <button class="button secondary" id="daily-retrieve-month" type="button">Retrieve Month</button>
             <label class="field" for="daily-date">Trip date</label>
             <input type="date" id="daily-date" lang="en-SG" required aria-describedby="daily-date-hint">
             <button class="button primary" id="daily-retrieve-button" type="submit">Retrieve Trips</button>
           </div>
-          <p id="daily-date-hint" class="supporting-text">Sample trips are available 9–11 Dec 2026.</p>
+          <p id="daily-date-hint" class="supporting-text">Choose a month and trip date.</p>
         </form>
 
         <section aria-label="Daily trip records">
@@ -162,6 +171,10 @@
                   <option value="present">Driver name available</option>
                 </select>
               </label>
+              <label class="field">
+                <span class="visually-hidden">Minimum Pax</span>
+                <input id="daily-pax-min" class="daily-pax-min" type="number" min="0" step="1" placeholder="Minimum Pax">
+              </label>
             </div>
           </fieldset>
           <div id="daily-retrieval" class="daily-retrieval" hidden>
@@ -170,6 +183,11 @@
               <summary>Validation warnings</summary>
               <ul id="daily-warnings"></ul>
             </details>
+          </div>
+          <div id="daily-pax-tools" class="daily-pax-tools" hidden>
+            <button type="button" id="daily-load-pax" class="button secondary">Load Pax</button>
+            <button type="button" id="daily-retry-pax" class="button secondary" hidden>Retry failed Pax</button>
+            <span id="daily-pax-progress" class="supporting-text" role="status"></span>
           </div>
           <div id="daily-remarks-toolbar" class="daily-remarks-toolbar" hidden>
             <div class="daily-remarks-actions">
@@ -208,7 +226,7 @@
                 </th>
                 <th scope="col" class="daily-frozen-name">Customer / project</th>
                 <th scope="col">Details</th>
-                <th scope="col">Pax</th>
+                <th scope="col"><button type="button" id="daily-pax-sort" class="daily-sort-button" aria-label="Sort Pax lowest first">Pax <span aria-hidden="true">↕</span></button></th>
                 <th scope="col">Portal Remarks</th>
                 <th scope="col">Internal Remarks</th>
                 <th scope="col">Driver</th>
@@ -222,28 +240,45 @@
         <dialog id="vehicle-tracking-dialog" class="vehicle-tracking-dialog" aria-labelledby="vehicle-tracking-heading">
           <div class="vehicle-tracking-header">
             <div>
-              <h2 id="vehicle-tracking-heading">Track Vehicle</h2>
-              <p id="vehicle-tracking-mode" class="supporting-text"></p>
+              <p class="vehicle-tracking-eyebrow">Track Vehicle</p>
+              <div class="vehicle-tracking-title">
+                <h2 id="vehicle-tracking-heading">Vehicle tracking</h2>
+                <span id="vehicle-tracking-mode" class="vehicle-gps-indicator"></span>
+              </div>
             </div>
             <button type="button" class="button secondary" id="vehicle-tracking-close" autofocus>Close</button>
           </div>
-          <p id="vehicle-tracking-message" role="status"></p>
-          <dl id="vehicle-tracking-details" class="detail-grid"></dl>
+          <div class="vehicle-overview">
+            <dl id="vehicle-route-active" class="vehicle-route-metrics" aria-label="Arrival estimate"></dl>
+            <dl id="vehicle-tracking-details" class="vehicle-telemetry" aria-label="Driver and trip information"></dl>
+          </div>
+          <p id="vehicle-tracking-message" class="supporting-text" role="status"></p>
           <div id="vehicle-map-section" hidden>
-            <div class="vehicle-map-controls" role="group" aria-label="Map controls">
-              <button type="button" class="button secondary" id="vehicle-map-recenter">Recenter on vehicle</button>
-              <button type="button" class="button secondary" id="vehicle-map-fit">Fit markers</button>
-              <button type="button" class="button secondary" id="vehicle-map-expand" aria-expanded="false">Expand map</button>
+            <div class="vehicle-map-frame">
+              <div id="vehicle-map" aria-label="Map showing the vehicle and trip stops"></div>
+              <div class="vehicle-map-controls" role="group" aria-label="Map controls">
+                <button type="button" id="vehicle-map-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+                <button type="button" id="vehicle-map-zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+                <button type="button" id="vehicle-map-recenter" aria-label="Recenter on vehicle" title="Recenter on vehicle"><svg class="icon" aria-hidden="true"><use href="#icon-map-center"></use></svg></button>
+                <button type="button" id="vehicle-map-fit" aria-label="Fit markers" title="Fit markers"><svg class="icon" aria-hidden="true"><use href="#icon-map-fit"></use></svg></button>
+                <button type="button" id="vehicle-map-expand" aria-label="Fullscreen map" title="Fullscreen map" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-map-expand"></use></svg></button>
+              </div>
             </div>
-            <div id="vehicle-map" aria-label="Map showing the vehicle and trip stops"></div>
-            <p id="vehicle-map-note" class="supporting-text" role="status"></p>
-            <div class="vehicle-map-legend" aria-label="Map legend">
-              <span class="vehicle-dot">Vehicle</span><span class="pickup-dot">Pickup</span><span class="dropoff-dot">Drop-off</span>
+            <div class="vehicle-map-footer">
+              <p id="vehicle-map-note" class="supporting-text" role="status"></p>
+              <button type="button" id="vehicle-map-provider" class="button secondary" hidden>View route on OneMap</button>
+              <button type="button" id="vehicle-map-retry" class="button secondary" hidden>Retry street tiles</button>
             </div>
           </div>
-          <p id="vehicle-route-message" class="supporting-text" role="status"></p>
-          <dl id="vehicle-route-active" class="detail-grid"></dl>
-          <ul id="vehicle-route-legs" class="vehicle-route-legs"></ul>
+          <section class="vehicle-journey" aria-labelledby="vehicle-journey-heading">
+            <div class="vehicle-journey-header">
+              <h3 id="vehicle-journey-heading">Journey</h3>
+              <span id="vehicle-journey-phase" class="supporting-text"></span>
+            </div>
+            <ol id="vehicle-journey-timeline" class="vehicle-journey-timeline"></ol>
+            <p id="vehicle-route-message" class="supporting-text" role="status"></p>
+            <ul id="vehicle-route-legs" class="vehicle-route-legs"></ul>
+          </section>
         </dialog>
         <noscript><p>Enable JavaScript to load Daily Trips.</p></noscript>
       </section>
@@ -364,6 +399,7 @@
   <script src="vendor/leaflet.js"></script>
   <script src="vehicle-map.js"></script>
   <script src="vehicle-tracking.js"></script>
+  <script src="trip-pax.js"></script>
   <script src="daily-trips.js"></script>
   <script src="arrangement-data.js"></script>
   <script src="arrangements.js"></script>

@@ -28,7 +28,7 @@ class VehicleTrackingTests(TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.config = {"TESTING": True, "REMARKS_DIR": directory.name}
-        self.mock = create_app(self.config).test_client()
+        self.mock = create_app(self.config, tracking_options={"legacy_mock": True}).test_client()
 
     def track(self, client, trip_id, **extra):
         return client.post(TRACK, json={"date": DATE, "trip_id": trip_id, **extra})
@@ -55,6 +55,23 @@ class VehicleTrackingTests(TestCase):
             app = create_app(self.config, live_scope=scope, cartrack_max_checks=checks, cartrack_checks_per_minute=rate)
         return app.test_client()
 
+    def test_tile_csp_is_enabled_only_for_explicit_street_maps(self):
+        with self.mock.get("/SCHOOL/") as page:
+            self.assertIn("img-src 'self';", page.get_data(as_text=True))
+            self.assertNotIn("https://www.onemap.gov.sg/maps/tiles/", page.get_data(as_text=True))
+        preview = create_app(self.config, tracking_options={"preview_tiles": True}).test_client()
+        for path in ("/SCHOOL/", "/SCHOOL/index.html"):
+            with preview.get(path) as page:
+                self.assertIn("img-src 'self' data: https://www.onemap.gov.sg/maps/tiles/;", page.get_data(as_text=True))
+                self.assertIn("connect-src 'self';", page.get_data(as_text=True))
+                self.assertEqual(page.headers["Cache-Control"], "no-store")
+
+    def test_bearing_uses_only_documented_values(self):
+        for bearing, expected in [(0, 0), (90, 90), (360, 360), (361, None), (None, None), (True, None)]:
+            doc = {"data": [{"registration": "DEMO-PLATE", "bearing": bearing}]}
+            position = cartrack.normalize_location(doc, "DEMO-PLATE").location
+            self.assertEqual(position.bearing, expected)
+
     def test_mock_tracks_three_gps_states_without_live_requests(self):
         self.assertEqual(self.track(self.mock, "DEMO-003").status_code, 403)
         with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle") as live:
@@ -74,7 +91,7 @@ class VehicleTrackingTests(TestCase):
                     self.assertEqual(payload["coordinates"] is not None, has_gps)
                     self.assertEqual(set(payload), {
                         "mode", "vehicle_found", "coordinates", "freshness", "gps_updated", "speed_kmh", "ignition",
-                        "registration", "route_fix", "idling",
+                        "registration", "route_fix", "idling", "bearing", "phase",
                     })
             live.assert_not_called()
 

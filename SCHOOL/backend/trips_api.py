@@ -2,11 +2,11 @@
 
 from datetime import date
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
 from .daily_trips import build_daily_schedule
 from .internal_remarks import (
-    MAX_REMARK_LENGTH, MAX_REMARKS_PER_SAVE, RemarksStorageError, valid_remark, valid_trip_id,
+    MAX_REMARK_LENGTH, MAX_REMARKS_PER_SAVE, RemarkConflict, RemarksStorageError, note_id, valid_remark, valid_trip_id,
 )
 from .trip_provider import TripProvider, TripProviderUnavailable, TripQuery
 
@@ -77,9 +77,10 @@ def daily_schedule():
 
     tracking = current_app.extensions["vehicle_tracking"]
     tracking_token = tracking.begin(service_date)
-    verified = current_app.extensions.get("remarks_verified_trips")
-    if verified is not None:
-        verified.pop(service_date, None)
+    pax = current_app.extensions["passenger_counts"]
+    pax_generation = pax.begin(service_date)
+    with g.dashboard.lock:
+        g.dashboard.remarks.pop(service_date, None)
 
     try:
         if scope is not None:
@@ -100,31 +101,39 @@ def daily_schedule():
             return jsonify(**result, error="The portal rejected access. Ask the operator to verify the approved credentials and permissions."), 502
         return jsonify(**result, error="Trips could not be retrieved. Try again later."), 503
     result["vehicle_tracking"] = tracking.verify(service_date, tracking_token, result)
+    result["passenger_counts"] = pax.verify(service_date, pax_generation, result)
     return jsonify(attach_internal_remarks(result, service_date))
 
 
 def attach_internal_remarks(result, service_date):
     store = current_app.extensions.get("internal_remarks_store")
-    notes = {}
+    notes, versions = {}, {}
     message = ""
     editable = False
-    ids = frozenset(trip["trip_id"] for trip in result["records"] if valid_trip_id(trip["trip_id"]))
+    ids = {trip["trip_id"]: trip.get("remark_key")
+           for trip in result["records"] if valid_trip_id(trip["trip_id"])}
     if store is None:
         message = "Company approval for local live note storage is required."
     else:
         try:
-            notes = store.read(service_date.isoformat(), ids)
+            notes, versions = store.read(service_date.isoformat(), ids, with_versions=True)
         except RemarksStorageError:
             message = "Saved internal remarks are unavailable. Editing is disabled for this retrieval."
         else:
             if not result["retrieval"]["complete"]:
                 message = "Retrieve a complete trip list before editing internal remarks."
             else:
-                current_app.extensions["remarks_verified_trips"][service_date] = ids
+                with g.dashboard.lock:
+                    g.dashboard.remarks[service_date] = ids
+                    for trip_id, key in ids.items():
+                        identity = note_id(service_date, trip_id, key)
+                        g.dashboard.versions[identity] = versions.get(identity, "0")
                 editable = bool(ids)
 
     for trip in result["records"]:
         trip["internal_remark"] = notes.get(trip["trip_id"], "")
+        identity = note_id(service_date, trip["trip_id"], trip.get("remark_key"))
+        trip["remark_version"] = versions.get(identity, "0")
     result["internal_remarks"] = {"editable": editable, "max_length": MAX_REMARK_LENGTH, "message": message}
     return result
 
@@ -147,21 +156,19 @@ def internal_remarks():
         return jsonify(error="Send a JSON object with a date and remarks."), 400
     if not writing and len(request.args.getlist("date")) != 1:
         return jsonify(error="Supply one date in YYYY-MM-DD format."), 400
-    try:
-        service_date = parse_date(payload, "date")
-    except ValueError as error:
-        return jsonify(error=str(error)), 400
-
     scope = current_app.extensions.get("daily_live_scope")
-    if scope is not None and not scope.allows(service_date):
-        return jsonify(error="The date is outside the approved live range."), 403
-
-    verified = current_app.extensions["remarks_verified_trips"].get(service_date)
-    if verified is None:
-        return jsonify(error="Retrieve a complete trip list for this date first."), 409
-    iso = service_date.isoformat()
+    with g.dashboard.lock:
+        schedules = g.dashboard.remarks.copy()
+        baseline = g.dashboard.versions.copy()
     try:
+        default_date = parse_date(payload, "date") if not writing or "date" in payload else None
+        if default_date and scope is not None and not scope.allows(default_date):
+            return jsonify(error="The date is outside the approved live range."), 403
         if not writing:
+            verified = schedules.get(default_date)
+            if verified is None:
+                return jsonify(error="Retrieve a complete trip list for this date first."), 409
+            iso = default_date.isoformat()
             notes = store.read(iso, verified)
             return jsonify(date=iso, remarks=[{"trip_id": trip_id, "text": text} for trip_id, text in notes.items()])
 
@@ -169,22 +176,49 @@ def internal_remarks():
         if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_REMARKS_PER_SAVE:
             return jsonify(error="Supply one or more remarks from the retrieved schedule."), 400
         changes = {}
+        shared = {}
+        expected = {}
         for edit in edits:
             if not isinstance(edit, dict) or not valid_trip_id(edit.get("trip_id")):
                 return jsonify(error="Each remark must have a valid trip ID."), 400
             trip_id, text = edit["trip_id"], edit.get("text")
             if not valid_remark(text):
                 return jsonify(error=f"Each remark must be plain text up to {MAX_REMARK_LENGTH} characters."), 400
-            if trip_id in changes:
-                return jsonify(error="Each trip may appear only once per save."), 400
+            service_date = parse_date(edit, "date") if "date" in edit or default_date is None else default_date
+            if scope is not None and not scope.allows(service_date):
+                return jsonify(error="The date is outside the approved live range."), 403
+            verified = schedules.get(service_date)
+            if verified is None:
+                return jsonify(error="Retrieve a complete trip list for this date first."), 409
             if trip_id not in verified:
                 return jsonify(error="One or more trips are not verified for this date."), 403
-            changes[trip_id] = text
-        store.save(iso, changes)
+            key = verified[trip_id]
+            target, identity = (shared, key) if key else (changes.setdefault(service_date.isoformat(), {}), trip_id)
+            if identity in target:
+                return jsonify(error="Each internal remark may appear only once per save."), 400
+            target[identity] = text
+            logical_id = note_id(service_date, trip_id, key)
+            version = edit.get("version", baseline.get(logical_id))
+            if not isinstance(version, str) or len(version) > 64:
+                return jsonify(error="Retrieve the schedule again to check the current remark."), 409
+            expected[logical_id] = version
+        if len(changes) == 1 and not shared:
+            iso, notes = next(iter(changes.items()))
+            revisions = store.save(iso, notes, expected)
+        else:
+            revisions = store.save_batch(changes, shared, expected)
+        with g.dashboard.lock:
+            g.dashboard.versions.update(revisions)
+    except RemarkConflict:
+        return jsonify(error="Someone else changed a remark. Copy your drafts, reload the trips and review the latest notes before saving again."), 409
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
     except RemarksStorageError:
         message = "Internal remarks could not be saved. Please try again." if writing else "Saved internal remarks are unavailable."
         return jsonify(error=message), 503
-    return jsonify(saved=len(changes))
+    if any("version" in edit for edit in edits):
+        return jsonify(saved=len(edits), versions=[revisions[key] for key in expected])
+    return jsonify(saved=len(edits))
 
 
 @trips_api.post("/trips")

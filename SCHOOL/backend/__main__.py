@@ -9,8 +9,10 @@ from trip_pagination import SUPPORTED_PAGE_SIZES
 
 from . import create_app
 from .live_trips import LiveTripScope, WEB_MAX_PAGES
+from .passenger_counts import DEFAULT_PAX_REQUESTS_PER_MINUTE
 from .vehicle_tracking import DEFAULT_TRACKING_RATE
 from .routing import RoutingUnavailable
+from .trip_details import PaxError
 
 
 def main(argv=None):
@@ -24,7 +26,8 @@ def main(argv=None):
                         help="Confirm company approval to store live operational notes on this computer.")
     parser.add_argument("--page-size", type=int, choices=SUPPORTED_PAGE_SIZES, help="Live portal page size (default 100).")
     parser.add_argument("--max-pages", type=int, choices=range(1, WEB_MAX_PAGES + 1), help="Maximum portal requests per retrieval (default 1).")
-    parser.add_argument("--live-cartrack", action="store_true", help="Enable Cartrack for verified live trip assignments.")
+    parser.add_argument("--live-portal-tracking", action="store_true", help="Use School Portal Trip Details for active-trip tracking.")
+    parser.add_argument("--live-cartrack", action="store_true", help="Explicitly select the legacy Cartrack source instead.")
     parser.add_argument("--confirm-cartrack-authorized", action="store_true",
                         help="Legacy confirmation flag for existing Cartrack commands.")
     parser.add_argument("--cartrack-max-checks", type=int,
@@ -34,11 +37,22 @@ def main(argv=None):
     parser.add_argument("--live-onemap", action="store_true", help="Enable external OneMap Search, Routing and map tiles.")
     parser.add_argument("--confirm-onemap-data-transfer", action="store_true",
                         help="Confirm company approval to share the necessary route data with OneMap.")
+    parser.add_argument("--onemap-preview-routes", action="store_true",
+                        help="Use OneMap streets and routing with fictional trips only.")
     parser.add_argument("--onemap-preview", action="store_true", help="Show OneMap street tiles for fictional trips only.")
     parser.add_argument("--verified-pickup-flag", action="store_true",
                         help="Enable phase selection only once the portal owner has verified is_picked_up semantics.")
-    parser.add_argument("--tracking-refresh-seconds", type=int, default=30, help="GPS, speed and ignition interval.")
+    parser.add_argument("--tracking-refresh-seconds", type=int, default=30, help="Driver location refresh interval.")
     parser.add_argument("--route-refresh-seconds", type=int, default=90, help="Driving route and ETA refresh interval.")
+    parser.add_argument("--live-pax", action="store_true", help="Enable authorised Trip Details GET requests.")
+    parser.add_argument("--confirm-pax-authorized", action="store_true",
+                        help="Confirm permission for Trip Details and verified list-to-detail ID mapping.")
+    parser.add_argument("--pax-max-requests", type=int, help="Optional total Trip Details request cap per server run.")
+    parser.add_argument("--pax-requests-per-minute", type=int,
+                        help=f"Trip Details requests per rolling minute (default {DEFAULT_PAX_REQUESTS_PER_MINUTE}).")
+    parser.add_argument("--pax-concurrency", type=int, choices=range(1, 5), default=2,
+                        help="Parallel Pax requests, between 1 and 4.")
+    parser.add_argument("--auto-pax", action="store_true", help="Start Pax loading after each complete daily retrieval.")
     args = parser.parse_args(argv)
 
     live_scope = None
@@ -72,17 +86,35 @@ def main(argv=None):
     elif tracking_options:
         parser.error("Cartrack approval and limits require --live-cartrack.")
 
-    if args.live_onemap != args.confirm_onemap_data_transfer or (args.live_onemap and not args.live_cartrack):
-        parser.error("Use --live-onemap with --live-cartrack and --confirm-onemap-data-transfer.")
-    if args.onemap_preview and args.live:
+    if args.live_cartrack and args.live_portal_tracking:
+        parser.error("Select one live tracking source.")
+    if args.live_portal_tracking and (not live_scope or not args.confirm_pax_authorized):
+        parser.error("Live School Portal tracking requires --live and --confirm-pax-authorized.")
+    if args.live_onemap != args.confirm_onemap_data_transfer or (
+        args.live_onemap and not (args.live_cartrack or args.live_portal_tracking)
+    ):
+        parser.error("Live OneMap requires a live tracking source and --confirm-onemap-data-transfer.")
+    if (args.onemap_preview or args.onemap_preview_routes) and args.live:
         parser.error("OneMap preview tiles are for fictional trips only.")
-    if args.verified_pickup_flag and not args.live_onemap:
-        parser.error("Use --verified-pickup-flag only with the authorised live routing integration.")
+    if args.verified_pickup_flag and not (args.live_onemap or args.live_portal_tracking):
+        parser.error("Use --verified-pickup-flag with live portal tracking or authorised live routing.")
     if not 15 <= args.tracking_refresh_seconds <= 300 or not 30 <= args.route_refresh_seconds <= 600:
         parser.error("Use a GPS interval of 15–300 seconds and a route interval of 30–600 seconds.")
 
+    pax_limits = (args.pax_max_requests, args.pax_requests_per_minute)
+    if args.live_pax or args.live_portal_tracking:
+        if not live_scope or not args.confirm_pax_authorized:
+            parser.error("Live Trip Details requires --live and --confirm-pax-authorized.")
+        if any(limit is not None and limit < 1 for limit in pax_limits):
+            parser.error("Supply positive values for any Pax request limit overrides.")
+    elif args.confirm_pax_authorized or any(limit is not None for limit in pax_limits):
+        parser.error("Live Trip Details settings require --live-pax or --live-portal-tracking.")
+    if args.live and args.auto_pax and not args.live_pax:
+        parser.error("Live automatic Pax requires --live-pax.")
+
     options = {
-        "onemap": args.live_onemap, "preview_tiles": args.onemap_preview,
+        "portal": args.live_portal_tracking, "onemap": args.live_onemap, "preview_tiles": args.onemap_preview,
+        "preview_routes": args.onemap_preview_routes,
         "verified_pickup_flag": args.verified_pickup_flag,
         "gps_interval": args.tracking_refresh_seconds, "route_interval": args.route_refresh_seconds,
     }
@@ -91,8 +123,10 @@ def main(argv=None):
             live_scope=live_scope, cartrack_max_checks=args.cartrack_max_checks,
             cartrack_checks_per_minute=(args.cartrack_checks_per_minute or DEFAULT_TRACKING_RATE) if args.live_cartrack else None,
             tracking_options=options,
+            pax_options={"live": args.live_pax, "auto": args.auto_pax, "concurrency": args.pax_concurrency,
+                         "max_requests": args.pax_max_requests, "per_minute": args.pax_requests_per_minute},
         )
-    except (ConnectionTestError, CartrackError, RoutingUnavailable) as error:
+    except (ConnectionTestError, CartrackError, RoutingUnavailable, PaxError) as error:
         parser.exit(1, f"Live startup failed: {error}\n")
     app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False, load_dotenv=False)
 

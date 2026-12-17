@@ -13,19 +13,22 @@ from time import monotonic
 
 from dotenv import dotenv_values
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, has_request_context, jsonify, request
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from cartrack import DEFAULT_MAX_GPS_AGE, CartrackError, cartrack_settings, retrieve_fleet_vehicle, retrieve_mock, validate_registration
 
 from .internal_remarks import valid_trip_id
+from .portal_tracking import MAX_ROUTE_STOPS, mock_tracking_details, portal_snapshot
+from .trip_details import PaxError, valid_details_id
 from .trips_api import parse_date
 from .routing import (
-    FictionalRouting, MOCK_SERVICE_DATE, SINGAPORE_TIME, OneMapRouting, RoutingUnavailable, journey_phase, plan_route,
+    ACTIVE, FictionalRouting, MOCK_SERVICE_DATE, SINGAPORE_TIME, OneMapRouting, RoutingUnavailable, journey_phase, plan_route,
 )
 
 tracking_api = Blueprint("tracking_api", __name__, url_prefix="/api/school")
 MOCK_FLEET = {"DEMO-PLATE": "DEMO001", "DEMO-NOFIX": "DEMO002", "DEMO-STALE": "DEMO003"}
+PORTAL_ACTIVE = ACTIVE - {"pending", "trip_status_pending"}
 
 
 DEFAULT_TRACKING_RATE = 30
@@ -45,18 +48,29 @@ def load_cartrack_settings():
 
 @dataclass(frozen=True, repr=False)
 class Assignment:
-    plate: str
+    plate: str | None
     pickup: str | None
     dropoff: str | None
     status: str | None
     picked_up: str | None
+    pickup_time: str | None = None
+    customer_name: str | None = None
 
 
 class VehicleTracking:
-    def __init__(self, live_scope, max_checks, checks_per_minute=None, *, onemap=False, preview_tiles=False,
-                 verified_pickup_flag=False, gps_interval=30, route_interval=90):
+    def __init__(self, live_scope, max_checks, checks_per_minute=None, *, onemap=False, preview_tiles=False, preview_routes=False,
+                 verified_pickup_flag=False, gps_interval=30, route_interval=90,
+                 portal=False, details=None, legacy_mock=False):
         self.scope = live_scope
         self.mode = "mock" if live_scope is None else "disabled"
+        self.portal = portal or (live_scope is None and not legacy_mock)
+        self.details = details
+        if portal and live_scope is not None and (details is None or details.details_reader is None):
+            raise ValueError("Live School Portal tracking requires authorised Trip Details configuration.")
+        if self.portal and (max_checks is not None or checks_per_minute is not None):
+            raise ValueError("Select either School Portal tracking or explicit Cartrack mode.")
+        if portal and live_scope is not None:
+            self.mode = "live"
         self.approved_plate = None
         self.settings = None
         if max_checks is not None or checks_per_minute is not None:
@@ -76,10 +90,12 @@ class VehicleTracking:
             self.mode = "live"
         if onemap and self.mode != "live":
             raise ValueError("Live OneMap requires live vehicle tracking.")
-        if preview_tiles and self.mode != "mock":
+        if (preview_tiles or preview_routes) and self.mode != "mock":
             raise ValueError("OneMap preview tiles are available with fictional trips only.")
-        self.routing = OneMapRouting.from_environment() if onemap else (FictionalRouting() if self.mode == "mock" else None)
-        self.tiles = onemap or preview_tiles
+        self.routing = FictionalRouting() if self.mode == "mock" else None
+        if onemap or preview_routes:
+            self.routing = OneMapRouting.from_environment()
+        self.tiles = onemap or preview_tiles or preview_routes
         self.verified_pickup_flag = verified_pickup_flag
         self.gps_interval = gps_interval
         self.route_interval = route_interval
@@ -88,7 +104,6 @@ class VehicleTracking:
         self.checks_per_minute = checks_per_minute or DEFAULT_TRACKING_RATE
         self.attempt_times = deque()
         self.resume_at = 0
-        self.schedules = {}
         self.in_flight = set()
         self.lock = Lock()
 
@@ -98,7 +113,9 @@ class VehicleTracking:
             return None
         token = token_hex(16)
         with self.lock:
-            self.schedules[service_date] = (token, {})
+            g.dashboard.tracking[service_date] = (token, {})
+            if self.portal:
+                g.dashboard.latest_fix[service_date] = {}
         return token
 
     def verify(self, service_date, token, result):
@@ -106,6 +123,16 @@ class VehicleTracking:
         if token is not None and result["retrieval"]["complete"]:
             for trip in result["records"]:
                 if not valid_trip_id(trip.get("trip_id")):
+                    continue
+                if self.portal:
+                    status = trip.get("trip_status") or ""
+                    if (not valid_details_id(trip["trip_id"]) or trip.get("business_vertical") != "school"
+                            or not self.is_today(service_date)):
+                        continue
+                    plates[trip["trip_id"]] = Assignment(
+                        trip.get("driver_plate_number"), trip.get("routing_pickup"), trip.get("routing_dropoff"),
+                        status, None, trip.get("pickup_time"), trip.get("customer_name"),
+                    )
                     continue
                 try:
                     assigned_plate = trip.get("driver_plate_number")
@@ -126,14 +153,15 @@ class VehicleTracking:
                     trip.get("trip_status"), picked_up,
                 )
         with self.lock:
-            current = self.schedules.get(service_date)
+            current = g.dashboard.tracking.get(service_date)
             if current is None or current[0] is not token:
                 plates = {}
             elif plates:
-                self.schedules[service_date] = (token, plates)
+                g.dashboard.tracking[service_date] = (token, plates)
             else:
-                self.schedules.pop(service_date)
-        return {"mode": self.mode, "eligible_trip_ids": list(plates),
+                g.dashboard.tracking.pop(service_date)
+        return {"mode": self.mode, "source": "school_portal" if self.portal else "cartrack",
+                "eligible_trip_ids": list(plates),
                 "routing_enabled": self.routing is not None, "street_tiles": self.tiles,
                 "gps_interval": self.gps_interval, "route_interval": self.route_interval}
 
@@ -141,17 +169,20 @@ class VehicleTracking:
         if self.mode == "disabled" or (self.scope is not None and not self.scope.allows(service_date)):
             raise TrackingUnavailable("Live tracking is unavailable for this service date.", 403)
         with self.lock:
-            token, assignments = self.schedules.get(service_date, (None, {}))
+            token, assignments = g.dashboard.tracking.get(service_date, (None, {}))
             assignment = assignments.get(trip_id)
         if assignment is None:
             raise TrackingUnavailable("This trip has no verified vehicle assignment. Retrieve the trips again.", 403)
+        if self.portal and not self.is_today(service_date):
+            raise TrackingUnavailable("Portal tracking is available only on the trip’s service date.", 403)
         return token, assignment
 
     @contextmanager
     def request_slot(self, service_date, trip_id):
-        key = (service_date, trip_id)
+        dashboard = g.dashboard if has_request_context() else None
+        key = (dashboard, service_date, trip_id)
         with self.lock:
-            if key in self.in_flight:
+            if key in self.in_flight or (None, service_date, trip_id) in self.in_flight:
                 raise TrackingUnavailable("A tracking request is already running for this trip.", 409)
             self.in_flight.add(key)
         try:
@@ -159,6 +190,77 @@ class VehicleTracking:
         finally:
             with self.lock:
                 self.in_flight.discard(key)
+
+    def is_today(self, service_date):
+        today = MOCK_SERVICE_DATE if self.mode == "mock" else datetime.now(SINGAPORE_TIME).date().isoformat()
+        return service_date.isoformat() == today
+
+    def locate_portal(self, service_date, trip_id):
+        generation, assignment = self.assignment(service_date, trip_id)
+        with self.lock:
+            g.dashboard.latest_fix[service_date].pop(trip_id, None)
+        if self.mode == "mock":
+            document = mock_tracking_details(trip_id)
+        else:
+            document = self.details.fresh_details(service_date, trip_id)
+        snapshot = portal_snapshot(document, trip_id, customer_name=assignment.customer_name)
+        received = datetime.now(timezone.utc)
+        status = snapshot["status"] if snapshot["status"] is not None else assignment.status
+        if not self.is_today(service_date):
+            raise TrackingUnavailable("Portal tracking is available only on the trip’s service date.", 403)
+        active = (status or "").strip().lower() in PORTAL_ACTIVE
+        flag = snapshot["picked_up"] if self.verified_pickup_flag or self.mode == "mock" else None
+        phase = journey_phase(status, flag, service_date.isoformat(), service_date.isoformat()) if active else "inactive"
+        point = snapshot["point"]
+
+        stops = snapshot["stops"]
+        pickups = [stop for stop in stops if stop["role"] == "pickup"]
+        dropoffs = [stop for stop in stops if stop["role"] == "dropoff"]
+        sequences = [stop["sequence"] for stop in stops]
+        ordered = None not in sequences and len(set(sequences)) == len(stops)
+        pickup = pickups[0] if pickups and (ordered or len(pickups) == 1) else None
+        dropoff = dropoffs[-1] if dropoffs and (ordered or len(dropoffs) == 1) else None
+        if len(stops) > 2 and (not ordered or stops[0] is not pickup or stops[-1] is not dropoff):
+            ordered = False
+        via = [stop["point"] for stop in stops[1:-1]] if ordered and 2 < len(stops) <= MAX_ROUTE_STOPS else []
+        reversed_endpoints = bool(ordered and pickup and dropoff and pickup["sequence"] >= dropoff["sequence"])
+        ambiguous = (len(stops) > MAX_ROUTE_STOPS or (len(stops) > 2 and not ordered) or reversed_endpoints
+                     or (len(pickups) > 1 and pickup is None) or (len(dropoffs) > 1 and dropoff is None))
+        markers = {kind: stop["point"] for kind, stop in (("pickup", pickup), ("dropoff", dropoff))
+                   if stop and stop["point"] is not None}
+        if via:
+            markers["via"] = [
+                {"point": value, "role": stop["role"], "sequence": stop["sequence"]}
+                for value, stop in zip(via, stops[1:-1]) if value
+            ]
+        # Keep display labels local. The routing snapshot contains coordinates only.
+        nodes = [
+            {**stop, "endpoint": "pickup" if stop is pickup else "dropoff" if stop is dropoff else None}
+            for stop in stops
+        ]
+        snapshot_id = token_hex(16)
+        with self.lock:
+            current = g.dashboard.tracking.get(service_date)
+            if current is None or current[0] != generation:
+                raise TrackingUnavailable("The trip list changed during tracking. Try the current row.", 409)
+            g.dashboard.latest_fix[service_date][trip_id] = snapshot_id
+        fix = self.signer.dumps({
+            "date": service_date.isoformat(), "trip": trip_id, "generation": generation, "snapshot": snapshot_id,
+            "point": point, "pickup": markers.get("pickup"), "dropoff": markers.get("dropoff"), "via": via,
+            "phase": phase, "ambiguous": ambiguous,
+        }) if self.routing and active else None
+        return {
+            "mode": self.mode, "source": "school_portal", "vehicle_found": point is not None,
+            "coordinates": {"latitude": point[0], "longitude": point[1]} if point else None,
+            "fetched_at": received.isoformat(), "gps_updated": None, "freshness": "unknown" if point else "unavailable",
+            "registration": assignment.plate, "phase": phase, "active": active, "route_fix": fix,
+            "portal_stops": markers, "nodes": nodes, "pax": snapshot["pax"],
+            "pickup_location": pickup["address"] if pickup and pickup["address"] else assignment.pickup,
+            "dropoff_location": dropoff["address"] if dropoff and dropoff["address"] else assignment.dropoff,
+            "pickup_time": snapshot["pickup_time"] or assignment.pickup_time, "dropoff_time": snapshot["dropoff_time"],
+            "portal_distance": snapshot["distance"], "portal_estimated_duration": snapshot["estimated_duration"],
+            "portal_status": status,
+        }
 
     def locate(self, service_date, trip_id):
         token, assignment = self.assignment(service_date, trip_id)
@@ -183,7 +285,7 @@ class VehicleTracking:
                 raise
 
         with self.lock:
-            current = self.schedules.get(service_date)
+            current = g.dashboard.tracking.get(service_date)
             if current is None or current[0] is not token:
                 raise TrackingUnavailable("The trip list changed during tracking. Try the current row.", 409)
         return result, token, assignment
@@ -206,16 +308,27 @@ class VehicleTracking:
         generation, assignment = self.assignment(service_date, trip_id)
         if self.routing is None:
             raise TrackingUnavailable("Live OneMap Search and Routing are disabled.", 403)
-        today = MOCK_SERVICE_DATE if self.mode == "mock" else datetime.now(SINGAPORE_TIME).date().isoformat()
-        phase = journey_phase(assignment.status, assignment.picked_up, service_date.isoformat(), today)
+        phase = self.phase(service_date, assignment)
         if signed_fix is None:
-            raise TrackingUnavailable("Verify the vehicle with Cartrack before requesting trip routes.", 403)
+            raise TrackingUnavailable("Retrieve a tracking snapshot before requesting trip routes.", 403)
         try:
             fix = self.signer.loads(signed_fix, max_age=max(90, self.gps_interval * 2))
         except BadData:
             raise TrackingUnavailable("The GPS snapshot expired. Refresh the vehicle position.", 409) from None
         if (fix["date"], fix["trip"], fix["generation"]) != (service_date.isoformat(), trip_id, generation):
             raise TrackingUnavailable("The GPS snapshot does not match this trip.", 403)
+        if self.portal:
+            with self.lock:
+                latest = g.dashboard.latest_fix.get(service_date, {}).get(trip_id)
+            if latest != fix.get("snapshot") or latest is None:
+                raise TrackingUnavailable("The tracking snapshot changed. Refresh the driver location.", 409)
+            # Endpoint points come from the portal when supplied. Missing points may use approved OneMap Search.
+            result = plan_route(self.routing, pickup=assignment.pickup, dropoff=assignment.dropoff,
+                                vehicle=fix["point"], phase=fix["phase"], supplied=fix)
+            with self.lock:
+                if g.dashboard.latest_fix.get(service_date, {}).get(trip_id) != latest:
+                    raise TrackingUnavailable("The tracking snapshot changed while routing.", 409)
+            return result
         point = fix["point"] if fix["until"] > datetime.now(timezone.utc).timestamp() else None
         result = plan_route(self.routing, pickup=assignment.pickup, dropoff=assignment.dropoff,
                             vehicle=point, phase=phase)
@@ -223,10 +336,14 @@ class VehicleTracking:
             result["legs"] = [leg for leg in result["legs"] if leg["kind"] == "pickup_dropoff"]
             result["warnings"].append("The vehicle GPS position became stale during route calculation.")
         with self.lock:
-            current = self.schedules.get(service_date)
+            current = g.dashboard.tracking.get(service_date)
             if current is None or current[0] is not generation:
                 raise TrackingUnavailable("The trip list changed while routing.", 409)
         return result
+
+    def phase(self, service_date, assignment):
+        today = MOCK_SERVICE_DATE if self.mode == "mock" else datetime.now(SINGAPORE_TIME).date().isoformat()
+        return journey_phase(assignment.status, assignment.picked_up, service_date.isoformat(), today)
 
     def reserve_live_check(self):
         # The caller holds self.lock so simultaneous clicks share the same budget.
@@ -306,9 +423,16 @@ def vehicle_location():
     tracking = current_app.extensions["vehicle_tracking"]
     try:
         with tracking.request_slot(service_date, payload["trip_id"]):
+            if tracking.portal:
+                return jsonify(tracking.locate_portal(service_date, payload["trip_id"]))
             result, generation, assignment = tracking.locate(service_date, payload["trip_id"])
     except TrackingUnavailable as error:
         response = jsonify(error=str(error))
+        if error.retry_after is not None:
+            response.headers["Retry-After"] = str(error.retry_after)
+        return response, error.status
+    except PaxError as error:
+        response = jsonify(error=str(error), pause=error.pause_queue)
         if error.retry_after is not None:
             response.headers["Retry-After"] = str(error.retry_after)
         return response, error.status
@@ -333,4 +457,6 @@ def vehicle_location():
         speed_kmh=location.speed_kmh if location else None,
         ignition=location.ignition if location else None,
         idling=location.idling if location else None,
+        bearing=location.bearing if location else None,
+        phase=tracking.phase(service_date, assignment),
     )

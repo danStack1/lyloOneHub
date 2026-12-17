@@ -230,8 +230,7 @@ class FictionalRouting:
 
     def drive(self, start, end):
         # Fixed illustrative legs, independent of vehicle speed.
-        midpoint = (start[0], end[1])
-        return DrivingRoute(3900, 540, [start, midpoint, end])
+        return DrivingRoute(3900, 540, [])
 
 
 def journey_phase(status, picked_up, service_date, today):
@@ -243,11 +242,22 @@ def journey_phase(status, picked_up, service_date, today):
     return {"yes": "dropoff", "no": "pickup"}.get(picked_up, "unknown")
 
 
-def plan_route(provider, *, pickup, dropoff, vehicle, phase, now=None):
+def plan_route(provider, *, pickup, dropoff, vehicle, phase, now=None, supplied=None):
     """Build route legs for the current phase. Unknown phases get scenario labels only."""
     now = now or datetime.now(timezone.utc)
     warnings, stops, legs = [], {}, []
+    simulated = isinstance(provider, FictionalRouting)
+    if simulated:
+        warnings.append("Simulated estimates only. Start with --onemap-preview-routes for road directions.")
+    portal = supplied is not None
+    supplied = supplied or {}
+    via = supplied.get("via", [])
     for key, address, label in (("pickup", pickup, "Pickup"), ("dropoff", dropoff, "Drop-off")):
+        if supplied.get(key) is not None:
+            stops[key] = supplied[key]
+            continue
+        if supplied.get("ambiguous"):
+            continue
         try:
             stops[key] = provider.geocode(address)
         except RoutingUnavailable as error:
@@ -256,7 +266,12 @@ def plan_route(provider, *, pickup, dropoff, vehicle, phase, now=None):
         warnings.append("Active ETA is unavailable for a trip outside its service day or with a finished status.")
     else:
         if vehicle is None:
-            warnings.append("A recent GPS position is required for a vehicle ETA.")
+            warnings.append("A reported driver location is required for a vehicle ETA." if portal
+                            else "A recent GPS position is required for a vehicle ETA.")
+        if supplied.get("ambiguous") or any(point is None for point in via):
+            warnings.append("The full multi-stop route is unavailable because the stop order or coordinates are incomplete.")
+        if via and phase != "pickup":
+            warnings.append("The next drop-off is unverified because intermediate stop progress is unavailable.")
         pickup_point, dropoff_point = stops.get("pickup"), stops.get("dropoff")
         for key, start, end, active in (
             ("vehicle_pickup", vehicle, pickup_point, phase == "pickup"),
@@ -267,17 +282,27 @@ def plan_route(provider, *, pickup, dropoff, vehicle, phase, now=None):
                 phase == "dropoff" and key == "vehicle_pickup"
             ):
                 continue
+            if supplied.get("ambiguous") or (key == "vehicle_dropoff" and via):
+                continue
+            waypoints = via if key == "pickup_dropoff" else []
+            if any(point is None for point in waypoints):
+                continue
             try:
-                route = provider.drive(start, end)
+                points = [start, *waypoints, end]
+                segments = [provider.drive(first, second) for first, second in zip(points, points[1:])]
+                if not simulated and any(len(segment.points) < 2 for segment in segments):
+                    raise RoutingUnavailable("OneMap returned no usable road geometry.")
+                duration = sum(segment.duration_s for segment in segments)
+                distance = sum(segment.distance_m for segment in segments)
             except RoutingUnavailable as error:
                 warnings.append(str(error))
                 continue
             legs.append({
-                "kind": key, "active": active, "distance_m": route.distance_m, "duration_s": route.duration_s,
-                "arrival": (now + timedelta(seconds=route.duration_s)).isoformat() if active else None,
-                "scenario_arrival": (now + timedelta(seconds=route.duration_s)).isoformat()
+                "kind": key, "active": active, "distance_m": distance, "duration_s": duration,
+                "arrival": (now + timedelta(seconds=duration)).isoformat() if active else None,
+                "scenario_arrival": (now + timedelta(seconds=duration)).isoformat()
                 if phase == "unknown" and key in {"vehicle_pickup", "vehicle_dropoff"} else None,
-                "points": route.points,
+                "segments": [segment.points for segment in segments] if not simulated else [],
             })
     return {"provider": provider.label, "phase": phase, "stops": stops, "legs": legs,
             "warnings": list(dict.fromkeys(warnings)), "estimated_at": now.isoformat()}

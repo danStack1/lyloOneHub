@@ -4,13 +4,15 @@
   const get = (id) => document.getElementById(id);
   const { element, icon, detailItem, statusKind, statusPill } = DashboardUI;
   const dateField = get("daily-date");
+  const monthField = get("daily-month");
   const filters = get("daily-filters");
   const search = get("daily-search");
   const periodFilter = get("daily-period");
   const statusFilter = get("daily-status");
   const driverFilter = get("daily-driver");
   const sortButton = get("daily-time-sort");
-  const sortArrow = sortButton.querySelector("span");
+  const paxSort = get("daily-pax-sort");
+  const paxMinimum = get("daily-pax-min");
   const list = get("daily-list");
   const tablePanel = get("daily-table-panel");
   const tableColumnCount = tablePanel.querySelectorAll('th[scope="col"]').length;
@@ -22,10 +24,15 @@
   const tableButton = get("daily-table-view");
   const compactButton = get("daily-compact-view");
   const notes = createTripRemarks({ render: renderTrips });
-  const tracking = createVehicleTracking();
+  const pax = createTripPax({ onUpdate: refreshPaxOrdering });
+  const tracking = createVehicleTracking({ statusLabel: (value) => dailyStatusLabels[dailyStatusKind(value ?? "")] || value || "—" });
   const retrieveButton = get("daily-retrieve-button");
+  const monthButton = get("daily-retrieve-month");
   const statusBreakdown = get("daily-status-breakdown");
-  const dailyStatusLabels = { complete: "Complete", "in-progress": "In Progress", void: "Void", pending: "Pending" };
+  const dailyStatusLabels = {
+    complete: "Complete", "in-progress": "In Progress", void: "Void",
+    "driver-assigned": "Driver Assigned", pending: "Pending"
+  };
   const dailyStatusKinds = [...Object.keys(dailyStatusLabels), "other"];
   const statusAliases = new Map([
     ["completed", "complete"],
@@ -33,12 +40,12 @@
     ["trip in progress", "in-progress"],
     ["cancelled", "void"],
     ["canceled", "void"],
-    ["driver assigned", "pending"],
+    ["driver assigned", "driver-assigned"],
     ["trip_status_completed", "complete"],
     ["trip_status_in_progress", "in-progress"],
     ["trip_status_cancelled", "void"],
     ["trip_status_pending", "pending"],
-    ["trip_status_driver_assigned", "pending"]
+    ["trip_status_driver_assigned", "driver-assigned"]
   ]);
   const dateDisplay = new Intl.DateTimeFormat("en-SG", {
     timeZone: "Asia/Singapore", day: "numeric", month: "short", year: "numeric"
@@ -50,13 +57,17 @@
   let state = "idle";
   let view = "table";
   let sortDirection = 1;
+  let sortKey = "pickup";
   let selectedDate = initialDate;
+  let monthView = false;
 
   dateField.value = initialDate;
   if (mode === "live") {
     if (tripEndDate) {
       dateField.min = initialDate;
       dateField.max = tripEndDate;
+      monthField.min = initialDate.slice(0, 7);
+      monthField.max = tripEndDate.slice(0, 7);
     }
     get("daily-mode").textContent = "Live portal data";
     get("daily-mode").classList.add("daily-live-mode");
@@ -67,16 +78,26 @@
   }
 
   function showDateHint() {
+    monthField.value = dateField.value.slice(0, 7);
     const date = formatDate(dateField.value);
     const dateRange = tripEndDate
       ? ` · Available ${formatDate(initialDate)}${tripEndDate !== initialDate ? ` – ${formatDate(tripEndDate)}` : ""}`
       : "";
     get("daily-date-hint").textContent = mode === "live"
       ? `Selected · ${date}${dateRange}`
-      : `Selected · ${date}. Sample trips are available 9–11 Dec 2026.`;
+      : `Selected · ${date}. Sample trips are available 9–11 Dec 2026 and 4 Jan 2027.`;
   }
 
   showDateHint();
+
+  function datesInMonth(month) {
+    const [year, number] = month.split("-").map(Number);
+    const end = new Date(0);
+    end.setUTCFullYear(year, number, 0);
+    return Array.from({ length: end.getUTCDate() }, (_, index) =>
+      month + "-" + String(index + 1).padStart(2, "0"))
+      .filter((date) => (!dateField.min || date >= dateField.min) && (!dateField.max || date <= dateField.max));
+  }
 
   function pickupMinutes(value) {
     // Compare explicit clock times without converting dates or timezones.
@@ -109,7 +130,7 @@
       pickupMinutes: minutes,
       driverMissing: !record.driver_name?.trim(),
       searchText: Object.entries(record)
-        .filter(([key, value]) => key !== "internal_remark" && typeof value === "string")
+        .filter(([key, value]) => key !== "internal_remark" && key !== "remark_key" && key !== "remark_version" && typeof value === "string")
         .map(([, value]) => value)
         .concat(dailyStatusLabels[dailyStatusKind(record.trip_status ?? "")] ?? "")
         .join("\n").toLowerCase()
@@ -118,9 +139,8 @@
 
   async function fetchTrips(date, signal) {
     const query = new URLSearchParams({ date });
-    const response = await fetch(`/api/school/trips?${query}`, {
+    const response = await DashboardUI.request(`/api/school/trips?${query}`, {
       mode: "same-origin",
-      credentials: "omit",
       cache: "no-store",
       signal
     });
@@ -133,7 +153,8 @@
     const count = (value) => Number.isInteger(value) && value >= 0;
     if (payload?.mode !== mode || payload.date !== date ||
         !Array.isArray(trips) || trips.some((trip) => !trip || typeof trip.trip_id !== "string" ||
-          Object.values(trip).some((value) => value !== null && typeof value !== "string")) ||
+          Object.entries(trip).some(([key, value]) => value !== null &&
+            (key === "pax" ? !Number.isSafeInteger(value) || value < 0 : typeof value !== "string"))) ||
         typeof report?.complete !== "boolean" || !count(report.retrieved_records) ||
         report.unique_records !== trips.length || report.retrieved_records < trips.length ||
         (report.expected_records !== null && !count(report.expected_records)) ||
@@ -145,9 +166,46 @@
     const canEdit = permissions?.editable === true && Number.isInteger(permissions.max_length)
       && permissions.max_length > 0 && report.complete;
     return {
-      trips: trips.map(tripView), report, trackingSettings: payload.vehicle_tracking,
+      date,
+      trips: trips.map((trip) => ({
+        ...tripView(trip), serviceDate: date, rowKey: date + "|" + trip.trip_id, remarkEditable: canEdit
+      })), report, trackingSettings: payload.vehicle_tracking,
+      paxSettings: payload.passenger_counts,
       remarks: { editable: canEdit, max_length: permissions?.max_length,
         message: typeof permissions?.message === "string" ? permissions.message : "" }
+    };
+  }
+
+  async function retrieveMonth(dates, signal) {
+    const groups = [];
+    const warnings = [];
+    for (const [index, date] of dates.entries()) {
+      showState("Loading month…", `Day ${index + 1} of ${dates.length} · ${formatDate(date)}`);
+      try {
+        const group = await fetchTrips(date, signal);
+        groups.push(group);
+        warnings.push(...group.report.warnings.map((warning) => `${formatDate(date)} · ${warning}`));
+      } catch (error) {
+        if (signal.aborted || !groups.length) throw error;
+        const reason = error instanceof TypeError ? "The local School Ops server is unavailable." : error.message;
+        warnings.push(`${formatDate(date)} · ${reason} Retrieval stopped for the rest of the month.`);
+        break;
+      }
+    }
+    const reports = groups.map(({ report }) => report);
+    const sum = (key) => reports.reduce((total, report) => total + report[key], 0);
+    const allDays = groups.length === dates.length;
+    return {
+      groups,
+      report: {
+        complete: allDays && reports.every((report) => report.complete),
+        expected_records: allDays && reports.every((report) => report.expected_records !== null)
+          ? sum("expected_records") : null,
+        retrieved_records: sum("retrieved_records"),
+        unique_records: sum("unique_records"),
+        daySummary: `${reports.filter((report) => report.complete).length} of ${dates.length} dates complete`,
+        warnings
+      }
     };
   }
 
@@ -155,7 +213,7 @@
     const expected = report.expected_records?.toLocaleString() ?? "unknown";
     const outcome = report.complete ? "Complete retrieval" : "Incomplete retrieval";
     get("daily-retrieval-summary").textContent =
-      `${outcome} · ${report.retrieved_records.toLocaleString()} received · ${report.unique_records.toLocaleString()} unique · ${expected} expected`;
+      `${outcome} · ${report.retrieved_records.toLocaleString()} received · ${report.unique_records.toLocaleString()} unique · ${expected} expected${report.daySummary ? ` · ${report.daySummary}` : ""}`;
     const validation = get("daily-validation");
     validation.hidden = report.warnings.length === 0;
     validation.open = !report.complete;
@@ -216,11 +274,14 @@
     for (const [label, value] of [
       ["Trip ID", trip.trip_id], ["Category", trip.category], ["Vehicle type", trip.vehicle_type],
       ["Order reference", trip.order_id], ["Project reference", trip.project_id], ["Project name", trip.project_name],
-      ["Route details", trip.routeText || "No route or vehicle details supplied"], ["Pax", trip.pax],
+      ["Route details", trip.routeText || "No route or vehicle details supplied"],
       ["Driver payout", trip.driver_payout], ["Trip price", trip.trip_price]
     ]) {
       details.append(detailItem(label, value ?? ""));
     }
+    const passengerDetail = detailItem("Pax", "");
+    passengerDetail.querySelector("dd").replaceChildren(pax.cell(trip));
+    details.append(passengerDetail);
     target.append(details);
   }
 
@@ -288,8 +349,12 @@
     const routeCell = element("td");
     routeCell.append(element("span", trip.routeText || "No route or vehicle details supplied",
       trip.routeText ? "daily-remark-value" : "supporting-text"));
-    row.append(element("td", trip.pickup_time || "—", "trip-time daily-frozen-time"), nameCell, routeCell,
-      element("td", trip.pax ?? "—"), portalCell, internalCell, driverCell, statusCell);
+    const paxCell = element("td");
+    paxCell.append(pax.cell(trip));
+    const timeCell = element("td", trip.pickup_time || "—", "trip-time daily-frozen-time");
+    if (monthView) timeCell.prepend(element("div", formatDate(trip.serviceDate), "supporting-text"));
+    row.append(timeCell, nameCell, routeCell,
+      paxCell, portalCell, internalCell, driverCell, statusCell);
 
     const details = element("tr");
     details.id = `daily-trip-details-${index}`;
@@ -312,8 +377,9 @@
       element("span", trip.customer_name || trip.project_name || trip.trip_id, "trip-name"),
       element("span", trip.driverMissing ? "Driver information missing" : trip.driver_name, "trip-meta"),
     );
-    button.append(element("span", trip.pickup_time || "—", "trip-time"),
-      identity, statusBadge(trip), icon("chevron", "trip-chevron"));
+    const time = element("span", trip.pickup_time || "—", "trip-time");
+    if (monthView) identity.append(element("span", formatDate(trip.serviceDate), "trip-meta"));
+    button.append(time, identity, statusBadge(trip), icon("chevron", "trip-chevron"));
 
     const remarks = element("div", undefined, "daily-compact-notes");
     const portal = element("div");
@@ -332,16 +398,36 @@
     fragment.append(item);
   }
 
+  function refreshPaxOrdering(state) {
+    if (state !== "loaded" || (sortKey !== "pax" && paxMinimum.value === "")) return;
+    const editor = document.activeElement;
+    if (editor?.matches(".daily-remarks-editor")) {
+      // Keep the focused draft in place until the operator leaves the editor.
+      editor.addEventListener("blur", reorderAfterEditing, { once: true });
+    } else renderTrips();
+  }
+
+  function reorderAfterEditing() {
+    setTimeout(() => {
+      if (state === "ready" && !document.activeElement?.matches(".daily-remarks-editor")) renderTrips();
+    }, 0);
+  }
+
   function renderTrips() {
     const query = search.value.trim().toLowerCase();
     const matches = records.filter((trip) => (trip.searchText.includes(query) || notes.value(trip).toLowerCase().includes(query)) &&
       (!periodFilter.value || trip.period === periodFilter.value) &&
       (!statusFilter.value || filterStatus(trip) === statusFilter.value) &&
-      (!driverFilter.value || trip.driverMissing === (driverFilter.value === "missing")));
+      (!driverFilter.value || trip.driverMissing === (driverFilter.value === "missing")) &&
+      (paxMinimum.value === "" || (Number.isSafeInteger(trip.pax) && trip.pax >= Number(paxMinimum.value))));
     matches.sort((left, right) => {
-      // Missing or unrecognised times stay at the end in both directions.
-      const missing = sortDirection * 1440;
-      return sortDirection * ((left.pickupMinutes ?? missing) - (right.pickupMinutes ?? missing));
+      const field = sortKey === "pax" ? "pax" : "pickupMinutes";
+      if (monthView && field === "pickupMinutes" && left.serviceDate !== right.serviceDate) {
+        return sortDirection * left.serviceDate.localeCompare(right.serviceDate);
+      }
+      if (left[field] == null) return right[field] == null ? 0 : 1;
+      if (right[field] == null) return -1;
+      return sortDirection * (left[field] - right[field]);
     });
     const fragment = document.createDocumentFragment();
     const table = view === "table";
@@ -359,7 +445,10 @@
     matching.textContent = `${matches.length.toLocaleString()} of ${records.length.toLocaleString()} retrieved trips match`;
 
     get("daily-state").hidden = matches.length > 0;
-    if (!records.length) showState("No trips for this date", "Choose another date and retrieve trips.");
+    if (!records.length) {
+      showState(monthView ? "No trips returned for this month" : "No trips for this date",
+        "Select another month or date to retrieve trips.");
+    }
     else if (!matches.length) showState("No matching trips", "Try a different search or filter.");
   }
 
@@ -375,40 +464,37 @@
     activeRequest?.abort();
     activeRequest = null;
     retrieveButton.disabled = false;
+    monthButton.disabled = false;
     state = "idle";
     records = [];
     expanded.clear();
     retrieval.hidden = true;
     hideTrips();
-    notes.setSchedule("");
-    tracking.setSchedule("");
+    notes.setSchedule();
+    tracking.setSchedules([]);
+    pax.setSchedules();
     get("daily-matching").hidden = true;
     updateControls();
     showDateHint();
-    showState("Ready to retrieve trips", "Select Retrieve Trips to load the displayed date.");
+    showState("Ready to retrieve trips", "Select Retrieve Trips for one day or Retrieve Month for the selected month.");
   }
 
-  async function loadTrips() {
-    if (!notes.allowLeaving()) return;
+  async function loadTrips(monthly = false) {
+    const periodField = monthly ? monthField : dateField;
+    if (!periodField.reportValidity()) return;
+    const dates = monthly ? datesInMonth(monthField.value) : [dateField.value];
+    if (!dates.length || !notes.allowLeaving()) return;
+    monthView = monthly;
     activeRequest?.abort();
     retrieval.hidden = true;
-    notes.setSchedule("");
-    tracking.setSchedule("");
-    if (!dateField.value) {
-      dateField.reportValidity();
-      records = [];
-      state = "idle";
-      updateControls();
-      hideTrips();
-      get("daily-matching").hidden = true;
-      showState("Choose a trip date", "Retrieve Trips loads the selected date.");
-      return;
-    }
-
+    notes.setSchedule();
+    tracking.setSchedules([]);
+    pax.setSchedules();
     const request = new AbortController();
     activeRequest = request;
     state = "loading";
     retrieveButton.disabled = true;
+    monthButton.disabled = true;
     filters.disabled = true;
     hideTrips();
     get("daily-matching").hidden = true;
@@ -418,11 +504,21 @@
     showState("Loading trips…", `Retrieving trips for ${formatDate(dateField.value)}.`);
 
     try {
-      const { trips, report, remarks, trackingSettings } = await fetchTrips(dateField.value, request.signal);
+
+      let groups, report;
+      if (monthly) {
+        ({ groups, report } = await retrieveMonth(dates, request.signal));
+      } else {
+        groups = [await fetchTrips(dates[0], request.signal)];
+        report = groups[0].report;
+      }
       if (request.signal.aborted) return;
-      records = trips;
-      notes.setSchedule(dateField.value, remarks);
-      tracking.setSchedule(dateField.value, trackingSettings);
+      records = groups.flatMap(({ trips }) => trips);
+      const remarks = groups.find((group) => group.remarks.editable)?.remarks ?? groups[0].remarks;
+      const remarkMessages = new Set(groups.map((group) => group.remarks.message).filter(Boolean));
+      notes.setSchedule({ ...remarks, message: [...remarkMessages].join(" ") }, records);
+      tracking.setSchedules(groups);
+      pax.setSchedules(groups, records);
       remarksToolbar.hidden = records.length === 0;
       showRetrieval(report);
       state = "ready";
@@ -441,6 +537,7 @@
       if (activeRequest === request) {
         activeRequest = null;
         retrieveButton.disabled = false;
+        monthButton.disabled = false;
       }
     }
   }
@@ -449,17 +546,42 @@
     event.preventDefault();
     loadTrips();
   });
-  dateField.addEventListener("change", () => {
-    if (!notes.allowLeaving()) {
+  monthButton.addEventListener("click", () => loadTrips(true));
+  function selectTripDate(nextDate) {
+    if (nextDate !== selectedDate && notes.allowLeaving()) {
+      selectedDate = nextDate;
+      dateField.value = nextDate;
+      resetTrips();
+    } else {
       dateField.value = selectedDate;
+      showDateHint();
+    }
+  }
+
+  dateField.addEventListener("change", () => selectTripDate(dateField.value));
+  monthField.addEventListener("change", () => {
+    const month = monthField.value;
+    if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) || !monthField.validity.valid) {
+      showDateHint();
       return;
     }
-    selectedDate = dateField.value;
-    resetTrips();
+    const [year, monthNumber] = month.split("-").map(Number);
+    // Clamp the selected day to the destination month, including leap years.
+    const end = new Date(0);
+    end.setUTCFullYear(year, monthNumber, 0);
+    const day = Math.min(Number(selectedDate.slice(8, 10)) || 1, end.getUTCDate());
+    const candidate = month + "-" + String(day).padStart(2, "0");
+    const scopedDate = dateField.min && candidate < dateField.min ? dateField.min
+      : dateField.max && candidate > dateField.max ? dateField.max : candidate;
+    selectTripDate(scopedDate);
   });
   page.addEventListener("dailytrips:beforeleave", (event) => {
     if (!notes.allowLeaving()) event.preventDefault();
-    else tracking.close();
+    else {
+      if (activeRequest) resetTrips();
+      tracking.close();
+      pax.stop();
+    }
   });
   for (const [name, button] of [["table", tableButton], ["compact", compactButton]]) {
     button.addEventListener("click", () => {
@@ -467,14 +589,26 @@
       renderTrips();
     });
   }
-  sortButton.addEventListener("click", () => {
-    sortDirection *= -1;
+  function sortBy(key) {
+    sortDirection = sortKey === key ? -sortDirection : 1;
+    sortKey = key;
     const ascending = sortDirection === 1;
-    sortButton.closest("th").setAttribute("aria-sort", ascending ? "ascending" : "descending");
-    sortButton.setAttribute("aria-label", ascending ? "Sort pickup time latest first" : "Sort pickup time earliest first");
-    sortArrow.textContent = ascending ? "↑" : "↓";
+    for (const [field, button, label, order] of [
+      ["pickup", sortButton, "pickup time", ["earliest", "latest"]],
+      ["pax", paxSort, "Pax", ["lowest", "highest"]]
+    ]) {
+      const active = key === field;
+      const header = button.closest("th");
+      if (active) header.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+      else header.removeAttribute("aria-sort");
+      button.setAttribute("aria-label", "Sort " + label + " " + order[active && ascending ? 1 : 0] + " first");
+      button.querySelector("span").textContent = active ? (ascending ? "↑" : "↓") : "↕";
+    }
     renderTrips();
-  });
-  for (const filter of [search, periodFilter, statusFilter, driverFilter]) filter.addEventListener("input", renderTrips);
+  }
+
+  sortButton.addEventListener("click", () => sortBy("pickup"));
+  paxSort.addEventListener("click", () => sortBy("pax"));
+  for (const filter of [search, periodFilter, statusFilter, driverFilter, paxMinimum]) filter.addEventListener("input", renderTrips);
   resetTrips();
 })();
