@@ -2,8 +2,8 @@
 
 from collections import Counter
 
-from trip_normalization import normalize_trip
-from trip_pagination import TripRetrievalError, retrieve_trips
+from .trip_normalization import normalize_trip
+from .trip_pagination import TripRetrievalError, retrieve_trips
 
 from .internal_remarks import shared_remark_key
 from .trip_provider import TripProviderUnavailable, TripQuery

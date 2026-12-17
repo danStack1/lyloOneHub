@@ -45,6 +45,9 @@
     ["trip_status_in_progress", "in-progress"],
     ["trip_status_cancelled", "void"],
     ["trip_status_pending", "pending"],
+    ["pending_drivers", "pending"],
+    ["trip_status_pending_driver", "pending"],
+    ["trip_status_pending_drivers", "pending"],
     ["trip_status_driver_assigned", "driver-assigned"]
   ]);
   const dateDisplay = new Intl.DateTimeFormat("en-SG", {

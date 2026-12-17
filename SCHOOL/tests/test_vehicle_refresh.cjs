@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { createTrackingPoll } = require("../SCHOOL/vehicle-tracking.js");
+const { createTrackingPoll } = require("../vehicle-tracking.js");
 
 function fakeTimers() {
   const jobs = new Map();

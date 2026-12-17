@@ -11,12 +11,14 @@ from flask import Flask, jsonify, redirect, send_from_directory, url_for
 from .dashboard_state import install_dashboard_state
 from .internal_remarks import RemarksStore, default_remarks_directory
 from .live_trips import LiveTripScope, make_live_reader
+from .mapbox_routes import MapboxBudget, MapboxDirections
+from .routing import OneMapRouting, RoutingUnavailable
 from .passenger_counts import PassengerCounts, pax_api
 from .trips_api import trips_api
 from .trip_provider import TripProvider, build_provider
 from .vehicle_tracking import VehicleTracking, tracking_api
 
-SCHOOL_DIR = Path(__file__).resolve().parent.parent
+from .config import SCHOOL_DIR, ENV_FILE
 # The frontend and local API share an origin. Only public dashboard assets are served.
 PUBLIC_FILES = {
     "index.html",
@@ -68,6 +70,7 @@ def create_app(config=None, *, trip_provider: TripProvider | None = None, live_s
         app.extensions["internal_remarks_store"] = RemarksStore(directory, "live" if live_scope else "mock")
     install_dashboard_state(app)
     tracking_options = dict(tracking_options or {})
+    directions = tracking_options.pop("mapbox_directions", False)
     app.extensions["passenger_counts"] = PassengerCounts(
         live_scope, portal=tracking_options.get("portal", False), **(pax_options or {}),
     )
@@ -79,7 +82,7 @@ def create_app(config=None, *, trip_provider: TripProvider | None = None, live_s
     app.register_blueprint(pax_api)
     app.register_blueprint(tracking_api)
 
-    settings = {} if app.testing else dotenv_values(SCHOOL_DIR.parent / ".env", interpolate=False)
+    settings = {} if app.testing else dotenv_values(ENV_FILE, interpolate=False)
 
     def map_setting(key):
         return (app.config.get(key, os.environ.get(key, settings.get(key))) or "").strip()
@@ -89,6 +92,19 @@ def create_app(config=None, *, trip_provider: TripProvider | None = None, live_s
     if not re.fullmatch(r"pk\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", token):
         token = ""
     overlay = map_setting("ONEMAP_MAPBOX_OVERLAY").lower() == "true"
+    tracking = app.extensions["vehicle_tracking"]
+    tracking.map_budget = None
+    if token:
+        local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
+        ledger = local / "LyloOneHub" / "mapbox-usage.sqlite3"
+        tracking.map_budget = MapboxBudget(Path(app.config.get("MAPBOX_LEDGER", ledger)), map_setting)
+    if directions:
+        if not token or not tracking.portal:
+            raise RoutingUnavailable("Mapbox Directions requires portal tracking and a Mapbox public token.")
+        fallback = tracking.routing if isinstance(tracking.routing, OneMapRouting) else None
+        tracking.routing = MapboxDirections(map_setting("MAPBOX_DIRECTIONS_TOKEN") or token,
+                                            tracking.map_budget, fallback)
+        tracking.route_interval = max(90, min(120, tracking.route_interval))
 
     @app.get("/api/health")
     def health():

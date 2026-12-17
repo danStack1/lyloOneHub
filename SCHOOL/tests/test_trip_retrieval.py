@@ -5,9 +5,9 @@ from io import StringIO
 from unittest import TestCase
 from unittest.mock import patch
 
-from test_api import build_payload, main, mock_response
-from trip_normalization import normalize_trip
-from trip_pagination import TripRetrievalError, retrieve_trips
+from backend.portal_api import build_payload, main, mock_response
+from backend.trip_normalization import normalize_trip
+from backend.trip_pagination import TripRetrievalError, retrieve_trips
 
 
 def fictional_page(number, records, *, total=53, size=20, page_count=0):
@@ -59,7 +59,7 @@ class PaginationTests(TestCase):
             {"id": f"fictional-{index}", "trip_detail": {"start_time": "2026-12-10T07:00:00"}}
             for index in range(121)
         ]
-        with patch("test_api.MOCK_TRIPS", fixtures):
+        with patch("backend.portal_api.MOCK_TRIPS", fixtures):
             result = retrieve_trips(mock_response, payload, max_pages=2)
         self.assertTrue(result.complete)
         self.assertEqual(result.expected_pages, 2)
@@ -281,14 +281,14 @@ class CommandTests(TestCase):
 
     def test_invalid_page_size_arguments_are_rejected_before_live_setup(self):
         for value in ("0", "25", "101", "not-a-number"):
-            with self.subTest(value=value), redirect_stderr(StringIO()), patch("test_api.live_settings", side_effect=AssertionError):
+            with self.subTest(value=value), redirect_stderr(StringIO()), patch("backend.portal_api.live_settings", side_effect=AssertionError):
                 with self.assertRaises(SystemExit) as error:
                     main(["--live", "--confirm-authorized", "--page-size", value])
                 self.assertEqual(error.exception.code, 2)
 
     def test_mock_schema_and_summary_do_not_report_trip_values(self):
         output = StringIO()
-        with redirect_stdout(output), patch("test_api.live_settings", side_effect=AssertionError), patch("test_api.requests.Session", side_effect=AssertionError):
+        with redirect_stdout(output), patch("backend.portal_api.live_settings", side_effect=AssertionError), patch("backend.portal_api.requests.Session", side_effect=AssertionError):
             self.assertEqual(main(["--schema", "--all-pages", "--max-pages", "3"]), 0)
         report = output.getvalue()
         self.assertIn("Successfully normalised records: 53", report)
@@ -304,7 +304,7 @@ class CommandTests(TestCase):
         for args in (
             ["--live"], ["--live", "--confirm-authorized", "--all-pages"],
         ):
-            with redirect_stderr(StringIO()), patch("test_api.live_settings", side_effect=AssertionError):
+            with redirect_stderr(StringIO()), patch("backend.portal_api.live_settings", side_effect=AssertionError):
                 with self.assertRaises(SystemExit) as error:
                     main(args)
             self.assertEqual(error.exception.code, 2)
@@ -317,7 +317,7 @@ class CommandTests(TestCase):
             return document
 
         output = StringIO()
-        with redirect_stdout(output), patch("test_api.mock_response", side_effect=fetch):
+        with redirect_stdout(output), patch("backend.portal_api.mock_response", side_effect=fetch):
             self.assertEqual(main(["--all-pages", "--max-pages", "3"]), 1)
         report = output.getvalue()
         self.assertIn("Retrieval status: incomplete", report)

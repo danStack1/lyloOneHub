@@ -8,9 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from secrets import token_hex
 
+from .config import PROJECT_DIR
+
 MAX_REMARK_LENGTH = 2000
 MAX_REMARKS_PER_SAVE = 300
-PROJECT_DIR = Path(__file__).resolve().parents[2]
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS internal_remarks (

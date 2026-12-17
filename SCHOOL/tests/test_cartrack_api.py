@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 
 import requests
 
-import cartrack
-import test_cartrack
+from backend import cartrack
+from backend import cartrack_cli as test_cartrack
 
 
 APPROVED = {

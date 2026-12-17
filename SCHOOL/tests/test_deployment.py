@@ -5,7 +5,7 @@ from threading import Barrier
 from unittest import TestCase
 from unittest.mock import patch
 
-from SCHOOL.backend.deploy import deployment_app, main
+from backend.deploy import deployment_app, main
 
 DAY = "2026-12-10"
 NEXT = "2027-01-04"
@@ -46,7 +46,7 @@ class DeploymentTests(TestCase):
         self.app = deployment_app("127.0.0.1", directory=tmp.name)
         self.a, self.b = self.app.test_client(), self.app.test_client()
 
-    @patch("SCHOOL.backend.deploy.serve")
+    @patch("backend.deploy.serve")
     def test_waitress_defaults(self, serve):
         main([])
         self.assertFalse(serve.call_args.args[0].debug)

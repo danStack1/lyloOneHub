@@ -1,7 +1,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-from SCHOOL.backend import create_app
+from backend import create_app
 
 
 class TrackingMapTests(TestCase):

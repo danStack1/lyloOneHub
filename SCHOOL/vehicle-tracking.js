@@ -28,7 +28,17 @@ function createTrackingPoll(run, { schedule = setTimeout, cancel = clearTimeout 
   };
 }
 
-if (typeof module !== "undefined") module.exports = { createTrackingPoll };
+function needsRoute(session) {
+  if (!session.routing || !session.fix) return false;
+  if (!session.lastRoute || session.lastRoute.leaflet !== session.leaflet) return true;
+  const previous = session.lastRoute.position;
+  if (!previous || !session.position) return previous !== session.position;
+  // Ignore GPS jitter relative to the last routed position, not the previous GPS sample.
+  const [lat, lon] = session.position;
+  return Math.hypot(lat - previous[0], (lon - previous[1]) * Math.cos(lat * Math.PI / 180)) * 111320 >= 20;
+}
+
+if (typeof module !== "undefined") module.exports = { createTrackingPoll, needsRoute };
 
 function createVehicleTracking({ statusLabel = (value) => value || "—" } = {}) {
   const get = (id) => document.getElementById(id);
@@ -144,10 +154,11 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
     return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " hr " + minutes % 60 + " min";
   }
 
-  async function post(path, payload, signal) {
+  async function post(path, payload, signal, leaflet = false) {
     const response = await DashboardUI.request(path, {
       method: "POST", mode: "same-origin", cache: "no-store", signal,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      headers: { "Content-Type": "application/json", ...(leaflet && { "X-Tracking-Map": "leaflet" }) },
+      body: JSON.stringify(payload)
     });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result) {
@@ -181,8 +192,9 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
     };
     const [phase, pickupStatus] = labels[session.phase] || labels.unknown;
     journeyPhase.textContent = session.phase === "dropoff" ? (active ? pickupStatus + " · " + phase : pickupStatus) : phase;
-    const timing = active?.arrival ? "Estimated arrival · " + formatTime(active.arrival)
-      : "Estimated arrival unavailable";
+    const timing = !active?.arrival ? "Estimated arrival unavailable"
+      : Date.parse(active.arrival) <= Date.now() ? "Previous ETA has passed"
+      : "Estimated arrival · " + formatTime(active.arrival);
     const nodes = [...session.nodes];
     if (!nodes.some((node) => node.role === "pickup")) {
       nodes.unshift({ role: "pickup", endpoint: "pickup", address: session.pickup, scheduled: session.pickupTime });
@@ -207,6 +219,7 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
   }
 
   function clearEstimates(session, status) {
+    session.lastRoute = null;
     session.legs = [];
     session.activeEstimate = null;
     renderEstimate(session, null);
@@ -216,6 +229,7 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
   }
 
   function renderRoute(session, result) {
+    session.routeSource = result.route_source;
     session.stops = { ...session.portalStops, ...result.stops };
     session.legs = Array.isArray(result.legs) ? result.legs : [];
     session.phase = result.phase;
@@ -314,12 +328,16 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
         session.nextGps = error.pause && !error.retryMs ? Infinity : Date.now() + Math.max(session.gpsMs, error.retryMs || 0);
       }
     }
-    if (session.routing && session.fix && Date.now() >= session.nextRoute) {
+    session.leaflet = map.usingLeaflet();
+    if (needsRoute(session) && Date.now() >= session.nextRoute) {
       routeMessage.textContent = "Refreshing driving estimates…";
       try {
-        const result = await post("/api/school/vehicle-route", { ...session.request, fix: session.fix }, signal);
+        const result = await post("/api/school/vehicle-route", { ...session.request, fix: session.fix }, signal, session.leaflet);
         if (signal.aborted) return;
         renderRoute(session, result);
+        if (session.legs.length) {
+          session.lastRoute = { position: session.position, leaflet: session.routeSource === "onemap" || session.leaflet };
+        }
       } catch (error) {
         if (signal.aborted) return;
         clearEstimates(session, "Driving route unavailable. " + error.message);
@@ -328,7 +346,7 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
     }
 
     if (opened === session && !signal.aborted) {
-      const next = Math.min(session.nextGps, session.routing && session.fix ? session.nextRoute : Infinity);
+      const next = Math.min(session.nextGps, needsRoute(session) ? session.nextRoute : Infinity);
       if (Number.isFinite(next)) return next - Date.now();
     }
   }
@@ -402,7 +420,8 @@ function createVehicleTracking({ statusLabel = (value) => value || "—" } = {})
       .then((response) => response.ok ? response.json() : null).catch(() => null);
     if (signal.aborted) return;
     mapSection.hidden = false;
-    map.initialize(outline, options.street_tiles === true);
+    map.initialize(outline, options.street_tiles === true,
+      () => post("/api/school/vehicle-map-load", session.request, signal));
     message.textContent = "Retrieving the latest reported position…";
     session.poll.start();
   }

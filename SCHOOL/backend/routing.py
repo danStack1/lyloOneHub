@@ -6,7 +6,7 @@ import re
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from .config import ENV_FILE
 from threading import Lock
 from time import monotonic
 
@@ -144,7 +144,7 @@ class OneMapRouting:
     def from_environment(cls):
         # Invoked only after the explicit external-data transfer opt-in.
         try:
-            values = dotenv_values(Path(__file__).resolve().parents[2] / ".env", interpolate=False)
+            values = dotenv_values(ENV_FILE, interpolate=False)
         except (OSError, UnicodeError):
             raise RoutingUnavailable("Could not load the OneMap configuration.") from None
         token = os.environ.get("ONEMAP_API_TOKEN", values.get("ONEMAP_API_TOKEN") or "").strip()
@@ -243,12 +243,35 @@ def journey_phase(status, picked_up, service_date, today):
 
 
 def plan_route(provider, *, pickup, dropoff, vehicle, phase, now=None, supplied=None):
+    from .mapbox_routes import MapboxDirections
+
+    options = dict(pickup=pickup, dropoff=dropoff, vehicle=vehicle, phase=phase, now=now, supplied=supplied)
+    if not isinstance(provider, MapboxDirections):
+        return _plan_route(provider, **options)
+    try:
+        if provider.fallback and supplied and not (supplied.get("pickup") and supplied.get("dropoff")):
+            raise RoutingUnavailable("Portal coordinates incomplete.")
+        result = _plan_route(provider, **options, directions=True)
+        result["route_source"] = "mapbox"
+        return result
+    except RoutingUnavailable as error:
+        warning = str(error)
+    if provider.fallback:
+        result = _plan_route(provider.fallback, **options)
+        result["route_source"] = "onemap-fallback"
+        result["warnings"].insert(0, warning + " Using OneMap.")
+        return result
+    return {"provider": provider.label, "phase": phase, "stops": {}, "legs": [], "warnings": [warning],
+            "route_source": "mapbox", "estimated_at": (now or datetime.now(timezone.utc)).isoformat()}
+
+
+def _plan_route(provider, *, pickup, dropoff, vehicle, phase, now, supplied, directions=False):
     """Build route legs for the current phase. Unknown phases get scenario labels only."""
     now = now or datetime.now(timezone.utc)
     warnings, stops, legs = [], {}, []
     simulated = isinstance(provider, FictionalRouting)
     if simulated:
-        warnings.append("Simulated estimates only. Start with --onemap-preview-routes for road directions.")
+        warnings.append("Simulated estimates only. Start with --mapbox-preview-routes for road directions.")
     portal = supplied is not None
     supplied = supplied or {}
     via = supplied.get("via", [])
@@ -289,12 +312,15 @@ def plan_route(provider, *, pickup, dropoff, vehicle, phase, now=None, supplied=
                 continue
             try:
                 points = [start, *waypoints, end]
-                segments = [provider.drive(first, second) for first, second in zip(points, points[1:])]
+                segments = ([provider.drive_many(points)] if directions else
+                            [provider.drive(first, second) for first, second in zip(points, points[1:])])
                 if not simulated and any(len(segment.points) < 2 for segment in segments):
                     raise RoutingUnavailable("OneMap returned no usable road geometry.")
                 duration = sum(segment.duration_s for segment in segments)
                 distance = sum(segment.distance_m for segment in segments)
             except RoutingUnavailable as error:
+                if directions:
+                    raise
                 warnings.append(str(error))
                 continue
             legs.append({

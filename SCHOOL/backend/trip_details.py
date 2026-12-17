@@ -7,7 +7,7 @@ from urllib.parse import quote, urlsplit
 import requests
 from dotenv import dotenv_values
 
-from test_api import ENV_FILE, live_settings
+from .portal_api import ENV_FILE, live_settings
 
 DETAILS_PATH = "/api/concierge/admin/ridehailing/trips/{trip_id}"
 ENV_KEY = "SCHOOL_PORTAL_TRIP_DETAILS_URL_TEMPLATE"

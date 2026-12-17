@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from datetime import date
 
-from test_api import build_payload, fetch_live, live_settings
-from trip_pagination import SUPPORTED_PAGE_SIZES
+from .portal_api import build_payload, fetch_live, live_settings
+from .trip_pagination import SUPPORTED_PAGE_SIZES
 
 from .daily_trips import report_daily_schedule
 

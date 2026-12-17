@@ -50,7 +50,7 @@ function setup(overlay, supported = true) {
   vm.runInContext(source, context);
   const note = element();
   const map = context.createVehicleMap(element(), note, element());
-  map.initialize(null, supported);
+  map.initialize(null, supported, async () => ({ allowed: true }));
   return { map, markers, maps, sources, toggle, note };
 }
 
@@ -103,4 +103,28 @@ test("closing during asset loading cancels map creation", async () => {
   map.clear();
   await tick();
   assert.equal(maps.length, 0);
+});
+
+test("stationary drivers skip routing until cumulative movement or a new trip phase", () => {
+  const { needsRoute } = require("../vehicle-tracking.js");
+  const state = { routing: true, fix: "mock", lastRoute: { position: [1.3, 103.78] }, position: [1.3001, 103.78] };
+  assert.equal(needsRoute(state), false);
+  state.position = [1.3003, 103.78];
+  assert.equal(needsRoute(state), true);
+  state.lastRoute = null;
+  assert.equal(needsRoute(state), true);
+  state.fix = null;
+  assert.equal(needsRoute(state), false);
+});
+
+test("Mapbox routes remain visible when OneMap fallback is configured", async () => {
+  const { map, maps, sources, toggle } = setup("0");
+  await tick();
+  maps[0].load();
+  map.show([1.3, 103.77], {}, legs, { ...trip, routeSource: "mapbox" });
+  assert.equal(toggle.hidden, true);
+  assert.equal(sources["trip-road"].data.features.length, 1);
+  map.show([1.3, 103.77], {}, legs, trip);
+  assert.equal(sources["trip-road"].data.features.length, 0);
+  map.clear();
 });

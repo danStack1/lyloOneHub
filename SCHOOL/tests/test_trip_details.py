@@ -9,11 +9,11 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from SCHOOL.backend import create_app
-from SCHOOL.backend.__main__ import main
-from SCHOOL.backend.passenger_counts import DEFAULT_PAX_REQUESTS_PER_MINUTE
-from SCHOOL.backend.live_trips import LiveTripScope
-from SCHOOL.backend.trip_details import PaxError, details_template, extract_pax, fetch_passenger_count
+from backend import create_app
+from backend.__main__ import main
+from backend.passenger_counts import DEFAULT_PAX_REQUESTS_PER_MINUTE
+from backend.live_trips import LiveTripScope
+from backend.trip_details import PaxError, details_template, extract_pax, fetch_passenger_count
 
 DAY = "2026-12-10"
 NEXT_DAY = "2026-12-11"
@@ -115,8 +115,8 @@ class PassengerCountsTests(unittest.TestCase):
                                                       ("fictional-3", "tourism"), ("fictional-4", None))],
             }, 200
 
-        with patch("SCHOOL.backend.make_live_reader", return_value=read_schedule), \
-                patch("SCHOOL.backend.passenger_counts.make_details_reader", return_value=reader):
+        with patch("backend.make_live_reader", return_value=read_schedule), \
+                patch("backend.passenger_counts.make_details_reader", return_value=reader):
             return create_app(self.config, live_scope=scope, pax_options={
                 "live": enabled, "max_requests": budget, "per_minute": rate,
             }).test_client()
@@ -125,7 +125,7 @@ class PassengerCountsTests(unittest.TestCase):
         flags = ["--live", "--max-pages", "3", "--confirm-live-remarks-storage",
                  "--live-cartrack", "--live-onemap", "--confirm-onemap-data-transfer",
                  "--live-pax", "--confirm-pax-authorized"]
-        with patch("SCHOOL.backend.__main__.create_app") as factory:
+        with patch("backend.__main__.create_app") as factory:
             main(flags)
         kw = factory.call_args.kwargs
         self.assertIsNone(kw["live_scope"].approved_date)
@@ -142,7 +142,7 @@ class PassengerCountsTests(unittest.TestCase):
         cases = (["--live", "--live-pax"], ["--live-pax", "--confirm-pax-authorized"],
                  ["--live", "--live-pax", "--confirm-pax-authorized", "--pax-max-requests", "0"],
                  ["--live", "--live-pax", "--confirm-pax-authorized", "--pax-requests-per-minute", "-1"])
-        with patch("SCHOOL.backend.__main__.create_app") as factory, redirect_stderr(StringIO()):
+        with patch("backend.__main__.create_app") as factory, redirect_stderr(StringIO()):
             for args in cases:
                 with self.subTest(args=args), self.assertRaises(SystemExit):
                     main(args)
@@ -204,7 +204,7 @@ class PassengerCountsTests(unittest.TestCase):
         self.assertEqual(self.pax(disabled, "made-up", FICT_ID).status_code, 403)
         client = self.live(reader, rate=1)
         schedule = self.daily(client)["passenger_counts"]["schedule"]
-        with patch("SCHOOL.backend.passenger_counts.monotonic", side_effect=[100, 101, 160]):
+        with patch("backend.passenger_counts.monotonic", side_effect=[100, 101, 160]):
             self.assertEqual(self.pax(client, schedule, FICT_ID).status_code, 200)
             blocked = self.pax(client, schedule, "fictional-2")
             self.assertEqual(blocked.status_code, 429)

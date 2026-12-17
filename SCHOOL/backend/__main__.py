@@ -3,9 +3,9 @@
 import argparse
 from datetime import date
 
-from cartrack import CartrackError
-from test_api import ConnectionTestError, trip_date
-from trip_pagination import SUPPORTED_PAGE_SIZES
+from .cartrack import CartrackError
+from .portal_api import ConnectionTestError, trip_date
+from .trip_pagination import SUPPORTED_PAGE_SIZES
 
 from . import create_app
 from .live_trips import LiveTripScope, WEB_MAX_PAGES
@@ -34,6 +34,8 @@ def main(argv=None):
                         help="Optional cap for a deliberately limited test session (1 to 60).")
     parser.add_argument("--cartrack-checks-per-minute", type=int,
                         help=f"Live checks per rolling minute (1 to 60, default {DEFAULT_TRACKING_RATE}).")
+    parser.add_argument("--mapbox-preview-routes", action="store_true", help="Request Mapbox routes for fictional trips.")
+    parser.add_argument("--live-mapbox", action="store_true", help="Allow sending live portal coordinates to Mapbox Directions.")
     parser.add_argument("--live-onemap", action="store_true", help="Enable external OneMap Search, Routing and map tiles.")
     parser.add_argument("--confirm-onemap-data-transfer", action="store_true",
                         help="Confirm company approval to share the necessary route data with OneMap.")
@@ -94,6 +96,10 @@ def main(argv=None):
         args.live_onemap and not (args.live_cartrack or args.live_portal_tracking)
     ):
         parser.error("Live OneMap requires a live tracking source and --confirm-onemap-data-transfer.")
+    if args.live_mapbox and not (args.live and args.live_portal_tracking):
+        parser.error("--live-mapbox requires live portal tracking.")
+    if args.mapbox_preview_routes and args.live:
+        parser.error("Mapbox preview requires fictional trips.")
     if (args.onemap_preview or args.onemap_preview_routes) and args.live:
         parser.error("OneMap preview tiles are for fictional trips only.")
     if args.verified_pickup_flag and not (args.live_onemap or args.live_portal_tracking):
@@ -113,6 +119,7 @@ def main(argv=None):
         parser.error("Live automatic Pax requires --live-pax.")
 
     options = {
+        "mapbox_directions": args.live_mapbox or args.mapbox_preview_routes,
         "portal": args.live_portal_tracking, "onemap": args.live_onemap, "preview_tiles": args.onemap_preview,
         "preview_routes": args.onemap_preview_routes,
         "verified_pickup_flag": args.verified_pickup_flag,

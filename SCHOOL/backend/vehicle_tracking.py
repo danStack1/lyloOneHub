@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import ceil
-from pathlib import Path
+from .config import ENV_FILE
 from secrets import token_hex
 from threading import Lock
 from time import monotonic
@@ -16,7 +16,7 @@ from dotenv import dotenv_values
 from flask import Blueprint, current_app, g, has_request_context, jsonify, request
 from itsdangerous import BadData, URLSafeTimedSerializer
 
-from cartrack import DEFAULT_MAX_GPS_AGE, CartrackError, cartrack_settings, retrieve_fleet_vehicle, retrieve_mock, validate_registration
+from .cartrack import DEFAULT_MAX_GPS_AGE, CartrackError, cartrack_settings, retrieve_fleet_vehicle, retrieve_mock, validate_registration
 
 from .internal_remarks import valid_trip_id
 from .portal_tracking import MAX_ROUTE_STOPS, mock_tracking_details, portal_snapshot
@@ -33,7 +33,7 @@ PORTAL_ACTIVE = ACTIVE - {"pending", "trip_status_pending"}
 
 DEFAULT_TRACKING_RATE = 30
 TRACKING_WINDOW_SECONDS = 60
-CARTRACK_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+CARTRACK_ENV_FILE = ENV_FILE
 CARTRACK_ENV_KEYS = ("CARTRACK_BASE_URL", "CARTRACK_API_USERNAME", "CARTRACK_API_PASSWORD")
 
 
@@ -304,7 +304,7 @@ class VehicleTracking:
             "point": point, "until": valid_until,
         })
 
-    def route(self, service_date, trip_id, signed_fix):
+    def route(self, service_date, trip_id, signed_fix, *, leaflet=False):
         generation, assignment = self.assignment(service_date, trip_id)
         if self.routing is None:
             raise TrackingUnavailable("Live OneMap Search and Routing are disabled.", 403)
@@ -323,7 +323,12 @@ class VehicleTracking:
             if latest != fix.get("snapshot") or latest is None:
                 raise TrackingUnavailable("The tracking snapshot changed. Refresh the driver location.", 409)
             # Endpoint points come from the portal when supplied. Missing points may use approved OneMap Search.
-            result = plan_route(self.routing, pickup=assignment.pickup, dropoff=assignment.dropoff,
+            provider = self.routing
+            if leaflet and hasattr(provider, "fallback"):
+                provider = provider.fallback
+                if not provider:
+                    raise TrackingUnavailable("OneMap routing is disabled for this session.", 403)
+            result = plan_route(provider, pickup=assignment.pickup, dropoff=assignment.dropoff,
                                 vehicle=fix["point"], phase=fix["phase"], supplied=fix)
             with self.lock:
                 if g.dashboard.latest_fix.get(service_date, {}).get(trip_id) != latest:
@@ -398,6 +403,20 @@ def local_tracking_request(*, route=False):
     return (service_date, payload), None
 
 
+@tracking_api.post("/vehicle-map-load")
+def vehicle_map_load():
+    parsed, error = local_tracking_request()
+    if error is not None:
+        return error
+    service_date, payload = parsed
+    tracking = current_app.extensions["vehicle_tracking"]
+    try:
+        tracking.assignment(service_date, payload["trip_id"])
+    except TrackingUnavailable as error:
+        return jsonify(error=str(error)), error.status
+    return jsonify(allowed=bool(tracking.map_budget and tracking.map_budget.reserve("loads")))
+
+
 @tracking_api.post("/vehicle-route")
 def vehicle_route():
     parsed, error = local_tracking_request(route=True)
@@ -407,7 +426,8 @@ def vehicle_route():
     tracking = current_app.extensions["vehicle_tracking"]
     try:
         with tracking.request_slot(service_date, payload["trip_id"]):
-            return jsonify(tracking.route(service_date, payload["trip_id"], payload["fix"]))
+            return jsonify(tracking.route(service_date, payload["trip_id"], payload["fix"],
+                                          leaflet=request.headers.get("X-Tracking-Map") == "leaflet"))
     except TrackingUnavailable as error:
         return jsonify(error=str(error)), error.status
     except Exception:

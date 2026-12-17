@@ -55,6 +55,7 @@ function createVehicleMap(container, note, retryButton) {
   let pins = new Map();
   const fittedKeys = new Set();
   let lastRoutes;
+  const emptyRoutes = [];
   let userMoved = false;
   let streetTiles = false;
   let vehicleFrame = 0;
@@ -72,13 +73,13 @@ function createVehicleMap(container, note, retryButton) {
     }
   }
 
-  function initialize(outline, useStreetTiles, preferMapbox = true) {
+  function initialize(outline, useStreetTiles, reserveLoad, preferMapbox = true) {
     clear();
     streetTiles = useStreetTiles;
     const id = generation;
     toggle.onclick = () => {
       const data = latest;
-      initialize(outline, useStreetTiles, !gl);
+      initialize(outline, useStreetTiles, reserveLoad, !gl);
       if (data) show(...data);
     };
     function fallback() {
@@ -93,7 +94,15 @@ function createVehicleMap(container, note, retryButton) {
     if (!config.content) return fallback();
     report("Loading Mapbox streets...", false);
     timeout = setTimeout(fallback, 20000);
-    loadTrackingMapbox().then(() => {
+    reserveLoad().then(({ allowed }) => {
+      if (id !== generation) return;
+      if (!allowed) {
+        fallback();
+        note.textContent = "Mapbox load budget exhausted or unavailable. " + note.textContent;
+        return;
+      }
+      return loadTrackingMapbox();
+    }).then(() => {
       if (id !== generation) return;
       if (!mapboxgl.supported()) return fallback();
       gl = new mapboxgl.Map({
@@ -288,9 +297,15 @@ function createVehicleMap(container, note, retryButton) {
   function show(position, stops = {}, routes = [], telemetry = {}) {
     latest = [position, stops, routes, telemetry];
     if (!map && !gl) return;
-    const restricted = streetTiles && config?.content && config.dataset.overlay !== "1";
+    const mapboxRoute = telemetry.routeSource === "mapbox";
+    const restricted = !mapboxRoute && streetTiles && config?.content && config.dataset.overlay !== "1";
     toggle.hidden = Boolean(fallbackMessage) || !restricted || (gl && !routes.some((leg) => leg.segments?.length));
     toggle.textContent = gl ? "View route on OneMap" : "Return to Mapbox";
+    if (gl && restricted && telemetry.routeSource === "onemap-fallback" && !toggle.hidden) {
+      telemetry.routeSource = "onemap";
+      toggle.onclick();
+      return;
+    }
     if (gl && restricted) stops = telemetry.portalStops || {};
     vehicle = asLatLng(position);
     pinPositions = [];
@@ -318,7 +333,8 @@ function createVehicleMap(container, note, retryButton) {
       if (!visible.has(key)) updatePin(key, null);
     }
 
-    if (routes !== lastRoutes && !(gl && restricted)) {
+    if ((gl && restricted) || (!gl && mapboxRoute)) routes = emptyRoutes;
+    if (routes !== lastRoutes) {
       if (!gl) paths.clearLayers();
       const features = [];
       for (const route of [...routes.filter((leg) => !leg.active), ...routes.filter((leg) => leg.active)]) {
@@ -397,6 +413,7 @@ function createVehicleMap(container, note, retryButton) {
 
   return {
     initialize, show, clear, resize,
+    usingLeaflet() { return Boolean(map); },
     fit() { userMoved = true; fit(); },
     zoom(delta) { if (gl) { userMoved = true; gl.zoomTo(gl.getZoom() + delta); } else if (map) { userMoved = true; map.setZoom(map.getZoom() + delta); } },
     retry() { tileLayer?.redraw(); },

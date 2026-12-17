@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass, field
 
-from trip_normalization import trip_identity
+from .trip_normalization import trip_identity
 
 DEFAULT_PAGE_SIZE = 20
 SUPPORTED_PAGE_SIZES = (20, 50, 100)

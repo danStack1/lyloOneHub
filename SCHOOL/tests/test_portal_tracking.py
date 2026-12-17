@@ -7,12 +7,12 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from SCHOOL.backend import create_app
-from SCHOOL.backend.__main__ import main
-from SCHOOL.backend.live_trips import LiveTripScope
-from SCHOOL.backend.portal_tracking import mock_tracking_details, portal_snapshot
-from SCHOOL.backend.routing import FictionalRouting, SINGAPORE_TIME
-from SCHOOL.backend.trip_details import PaxError
+from backend import create_app
+from backend.__main__ import main
+from backend.live_trips import LiveTripScope
+from backend.portal_tracking import mock_tracking_details, portal_snapshot
+from backend.routing import FictionalRouting, SINGAPORE_TIME
+from backend.trip_details import PaxError
 
 
 TRIPS = "/api/school/trips"
@@ -46,8 +46,8 @@ class PortalTrackingTests(TestCase):
             {"trip_id": "trip-3", "business_vertical": "tourism", "trip_status": "Driver Assigned", "pax": None},
         ]
         schedule = {"mode": "live", "date": day.isoformat(), "retrieval": {"complete": True}, "records": records}
-        with patch("SCHOOL.backend.make_live_reader", return_value=lambda _: (schedule, 200)), \
-                patch("SCHOOL.backend.passenger_counts.make_details_reader", return_value=reader) as factory:
+        with patch("backend.make_live_reader", return_value=lambda _: (schedule, 200)), \
+                patch("backend.passenger_counts.make_details_reader", return_value=reader) as factory:
             client = create_app(self.config, live_scope=scope, tracking_options={"portal": True},
                                 pax_options={"live": pax, "max_requests": cap}).test_client()
         factory.assert_called_once_with(raw=True)
@@ -59,7 +59,7 @@ class PortalTrackingTests(TestCase):
         self.assertEqual(result["source"], "school_portal")
         self.assertTrue({"DEMO-003", "DEMO-004", "DEMO-005", "DEMO-008"} <= set(result["eligible_trip_ids"]))
         body = {"date": MOCK_DATE, "trip_id": "DEMO-003"}
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_mock", side_effect=AssertionError) as cartrack, \
+        with patch("backend.vehicle_tracking.retrieve_mock", side_effect=AssertionError) as cartrack, \
                 patch.object(FictionalRouting, "geocode", side_effect=AssertionError) as geocode:
             response = client.post(POSITION, json=body)
             position = response.get_json()
@@ -81,7 +81,7 @@ class PortalTrackingTests(TestCase):
         geocode.assert_not_called()
 
     def test_one_map_preview_routes_each_stop_from_the_driver_without_bridging_lanes(self):
-        from SCHOOL.backend.routing import DrivingRoute, OneMapRouting
+        from backend.routing import DrivingRoute, OneMapRouting
 
         provider = OneMapRouting("fictional-token")
         provider.drive = Mock(side_effect=[
@@ -163,7 +163,7 @@ class PortalTrackingTests(TestCase):
         ])
         client = self.live_client(day, upstream, pax=False)
         body = {"date": day.isoformat(), "trip_id": "trip-2"}
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle", side_effect=AssertionError) as cartrack:
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle", side_effect=AssertionError) as cartrack:
             client.get(TRIPS, query_string={"date": day.isoformat()})
             first = client.post(POSITION, json=body).get_json()
             self.assertFalse(first["active"])
@@ -194,7 +194,7 @@ class PortalTrackingTests(TestCase):
         first = client.post(POSITION, json=body).get_json()
         document = mock_tracking_details(body["trip_id"])
         document["data"]["trip_route_detail"]["driver_location"] = None
-        with patch("SCHOOL.backend.vehicle_tracking.mock_tracking_details", return_value=document):
+        with patch("backend.vehicle_tracking.mock_tracking_details", return_value=document):
             second = client.post(POSITION, json=body).get_json()
         self.assertIsNone(second["coordinates"])
         self.assertTrue(second["portal_stops"]["pickup"])
@@ -203,7 +203,7 @@ class PortalTrackingTests(TestCase):
         self.assertTrue(all(not leg["active"] for leg in route["legs"]))
 
     def test_live_startup_is_explicit_and_sources_are_mutually_exclusive(self):
-        with patch("SCHOOL.backend.__main__.create_app") as factory, redirect_stderr(StringIO()):
+        with patch("backend.__main__.create_app") as factory, redirect_stderr(StringIO()):
             for args in (["--live-portal-tracking"], ["--live", "--live-portal-tracking"],
                          ["--live", "--live-portal-tracking", "--confirm-pax-authorized", "--live-cartrack"]):
                 with self.assertRaises(SystemExit):

@@ -1,4 +1,4 @@
-"""Run from the repository root with python -m unittest discover -s SCHOOL/tests -v."""
+"""Run from the SCHOOL with python -m unittest discover -s tests -v."""
 
 import unittest
 from contextlib import redirect_stderr
@@ -8,10 +8,10 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from SCHOOL.backend import create_app
-from SCHOOL.backend.__main__ import main
-from SCHOOL.backend.live_trips import LiveTripScope
-from SCHOOL.backend.trip_provider import TripProviderUnavailable
+from backend import create_app
+from backend.__main__ import main
+from backend.live_trips import LiveTripScope
+from backend.trip_provider import TripProviderUnavailable
 
 
 class TripApiTests(unittest.TestCase):
@@ -211,7 +211,7 @@ class ControlledLiveTests(unittest.TestCase):
     path = "/api/school/trips?date=2026-12-10"
 
     def live_client(self, max_pages=1):
-        with patch("SCHOOL.backend.live_trips.live_settings", return_value=(self.endpoint, self.token)) as settings:
+        with patch("backend.live_trips.live_settings", return_value=(self.endpoint, self.token)) as settings:
             client = create_app(
                 {"TESTING": True},
                 live_scope=LiveTripScope(date(2026, 12, 10), 100, max_pages, True),
@@ -232,20 +232,20 @@ class ControlledLiveTests(unittest.TestCase):
             ["--live", "--start-date", "2026-12-10"],
             ["--live", "--confirm-authorized", "--date", "2026-12-10", "--page-size", "100", "--max-pages", "4"],
         )
-        with patch("SCHOOL.backend.__main__.create_app", side_effect=AssertionError), redirect_stderr(StringIO()):
+        with patch("backend.__main__.create_app", side_effect=AssertionError), redirect_stderr(StringIO()):
             for args in cases:
                 with self.subTest(args=args), self.assertRaises(SystemExit):
                     main(args)
         with self.assertRaisesRegex(ValueError, "Explicit authorisation"):
             LiveTripScope(date(2026, 12, 10), 100, 1, False)
-        with patch("SCHOOL.backend.__main__.create_app") as factory:
+        with patch("backend.__main__.create_app") as factory:
             main(["--live", "--confirm-authorized", "--date", "2026-12-10", "--page-size", "100", "--max-pages", "1"])
             self.assertEqual(factory.call_args.kwargs["live_scope"].approved_date.isoformat(), "2026-12-10")
             factory.return_value.run.assert_called_once_with(host="127.0.0.1", port=5000, debug=False,
                                                             use_reloader=False, load_dotenv=False)
 
     def test_live_startup_without_dates_loads_only_the_selected_day(self):
-        with patch("SCHOOL.backend.__main__.create_app") as factory:
+        with patch("backend.__main__.create_app") as factory:
             main(["--live", "--live-cartrack"])
         scope = factory.call_args.kwargs["live_scope"]
         self.assertIsNone(scope.approved_date)
@@ -253,7 +253,7 @@ class ControlledLiveTests(unittest.TestCase):
         self.assertIsNone(factory.call_args.kwargs["cartrack_max_checks"])
         self.assertEqual(factory.call_args.kwargs["cartrack_checks_per_minute"], 30)
 
-        with patch("SCHOOL.backend.live_trips.live_settings", return_value=(self.endpoint, self.token)):
+        with patch("backend.live_trips.live_settings", return_value=(self.endpoint, self.token)):
             client = create_app({"TESTING": True}, live_scope=scope).test_client()
         reply = self.fake_response([])
         with patch.object(requests.Session, "post", return_value=reply) as post:

@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { runPaxQueue } = require("../SCHOOL/trip-pax.js");
+const { runPaxQueue } = require("../trip-pax.js");
 
 test("date change aborts in-flight updates and discards all remaining trips", async () => {
   const controller = new AbortController();

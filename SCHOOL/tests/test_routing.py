@@ -5,10 +5,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from SCHOOL.backend import create_app
-from SCHOOL.backend.daily_trips import ordered_route_stops, routing_address
-from SCHOOL.backend.live_trips import LiveTripScope
-from SCHOOL.backend.routing import (
+from backend import create_app
+from backend.daily_trips import ordered_route_stops, routing_address
+from backend.live_trips import LiveTripScope
+from backend.routing import (
     FictionalRouting, OneMapRouting, RoutingUnavailable, decode_geometry, journey_phase, plan_route,
 )
 
@@ -146,8 +146,8 @@ class RoutingTests(TestCase):
     def test_live_defaults_do_not_load_onemap_or_allow_routing(self):
         scope = LiveTripScope(date.fromisoformat(DATE), 100, 1, True)
         schedule = {"retrieval": {"complete": True}, "records": [{"trip_id": "fictional", "driver_plate_number": "DEMO-PLATE"}]}
-        with patch("SCHOOL.backend.make_live_reader", return_value=lambda _: (schedule, 200)), \
-                patch("SCHOOL.backend.vehicle_tracking.load_cartrack_settings", return_value=("fictional", None)), \
+        with patch("backend.make_live_reader", return_value=lambda _: (schedule, 200)), \
+                patch("backend.vehicle_tracking.load_cartrack_settings", return_value=("fictional", None)), \
                 patch.object(OneMapRouting, "from_environment", side_effect=AssertionError) as external:
             client = create_app(live_scope=scope, cartrack_checks_per_minute=30).test_client()
             payload = client.get(TRIPS).get_json()["vehicle_tracking"]

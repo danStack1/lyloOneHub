@@ -10,9 +10,9 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from SCHOOL.backend import create_app
-from SCHOOL.backend.internal_remarks import MAX_REMARK_LENGTH, RemarksStorageError
-from SCHOOL.backend.live_trips import LiveTripScope
+from backend import create_app
+from backend.internal_remarks import MAX_REMARK_LENGTH, RemarksStorageError
+from backend.live_trips import LiveTripScope
 
 DATE = "2026-12-10"
 TRIPS = f"/api/school/trips?date={DATE}"
@@ -37,7 +37,7 @@ class InternalRemarksTests(TestCase):
         })
 
     def live(self, *, allowed=False, end=None, max_pages=1):
-        with patch("SCHOOL.backend.live_trips.live_settings", return_value=("https://example.invalid/trips", "fictional-token")):
+        with patch("backend.live_trips.live_settings", return_value=("https://example.invalid/trips", "fictional-token")):
             return create_app(self.config, live_scope=LiveTripScope(
                 date(2026, 12, 10), 100, max_pages, True, approved_end_date=end, remarks_authorized=allowed,
             )).test_client()

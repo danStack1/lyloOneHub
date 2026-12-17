@@ -12,10 +12,10 @@ from unittest.mock import Mock, patch
 
 import requests
 
-import cartrack
-from SCHOOL.backend import create_app
-from SCHOOL.backend.__main__ import main
-from SCHOOL.backend.live_trips import LiveTripScope
+from backend import cartrack
+from backend import create_app
+from backend.__main__ import main
+from backend.live_trips import LiveTripScope
 
 
 DATE = "2026-12-10"
@@ -49,8 +49,8 @@ class VehicleTrackingTests(TestCase):
             "SCHOOL_PORTAL_BEARER_TOKEN=unrelated-test-setting\n", encoding="utf-8",
         )
         environment = {"CARTRACK_APPROVED_REGISTRATION": "DEMO-LIVE"} if plate_restriction else {}
-        with patch("SCHOOL.backend.make_live_reader", return_value=lambda day: (schedule, 200)), \
-                patch("SCHOOL.backend.vehicle_tracking.CARTRACK_ENV_FILE", file), \
+        with patch("backend.make_live_reader", return_value=lambda day: (schedule, 200)), \
+                patch("backend.vehicle_tracking.CARTRACK_ENV_FILE", file), \
                 patch.dict(os.environ, environment, clear=True):
             app = create_app(self.config, live_scope=scope, cartrack_max_checks=checks, cartrack_checks_per_minute=rate)
         return app.test_client()
@@ -74,7 +74,7 @@ class VehicleTrackingTests(TestCase):
 
     def test_mock_tracks_three_gps_states_without_live_requests(self):
         self.assertEqual(self.track(self.mock, "DEMO-003").status_code, 403)
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle") as live:
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle") as live:
             schedule = self.mock.get(TRIPS).get_json()
             self.assertEqual(schedule["vehicle_tracking"]["mode"], "mock")
             self.assertEqual(set(schedule["vehicle_tracking"]["eligible_trip_ids"]), {"DEMO-003", "DEMO-004", "DEMO-006"})
@@ -115,13 +115,13 @@ class VehicleTrackingTests(TestCase):
 
     def test_live_cartrack_is_disabled_without_separate_startup_approval(self):
         client = self.live()
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle") as live:
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle") as live:
             result = client.get(TRIPS).get_json()
             self.assertEqual(result["vehicle_tracking"]["mode"], "disabled")
             self.assertEqual(result["vehicle_tracking"]["eligible_trip_ids"], [])
             self.assertEqual(self.track(client, "trip-1").status_code, 403)
             live.assert_not_called()
-        with patch("SCHOOL.backend.__main__.create_app") as factory, redirect_stderr(StringIO()):
+        with patch("backend.__main__.create_app") as factory, redirect_stderr(StringIO()):
             with self.assertRaises(SystemExit):
                 main(["--live-cartrack", "--confirm-cartrack-authorized", "--cartrack-max-checks", "1"])
         factory.assert_not_called()
@@ -130,7 +130,7 @@ class VehicleTrackingTests(TestCase):
         client = self.live(checks=1)
         fake = cartrack.retrieve_mock(now=datetime.now(timezone.utc))
         fake = replace(fake, location=replace(fake.location, registration="DEMO-LIVE"))
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle", return_value=fake) as live:
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle", return_value=fake) as live:
             self.assertEqual(self.track(client, "trip-1").status_code, 403)
             self.assertEqual(client.get(TRIPS).get_json()["vehicle_tracking"]["eligible_trip_ids"], ["trip-1"])
             self.assertEqual(self.track(client, "trip-2").status_code, 403)
@@ -170,8 +170,8 @@ class VehicleTrackingTests(TestCase):
         client = self.live(rate=2)
         client.get(TRIPS)
         fake = cartrack.retrieve_mock()
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle", return_value=fake) as live, \
-                patch("SCHOOL.backend.vehicle_tracking.monotonic", side_effect=[100, 101, 102, 160, 161]):
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle", return_value=fake) as live, \
+                patch("backend.vehicle_tracking.monotonic", side_effect=[100, 101, 102, 160, 161]):
             self.assertEqual(self.track(client, "trip-1").status_code, 200)
             self.assertEqual(self.track(client, "trip-1").status_code, 200)
             blocked = self.track(client, "trip-1")
@@ -186,8 +186,8 @@ class VehicleTrackingTests(TestCase):
         client = self.live(rate=30)
         client.get(TRIPS)
         responses = [cartrack.CartrackError("Rate limit", http_status=429, retry_after=15), cartrack.retrieve_mock()]
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle", side_effect=responses) as live, \
-                patch("SCHOOL.backend.vehicle_tracking.monotonic", side_effect=[100, 101, 105, 116]):
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle", side_effect=responses) as live, \
+                patch("backend.vehicle_tracking.monotonic", side_effect=[100, 101, 105, 116]):
             throttled = self.track(client, "trip-1")
             self.assertEqual(throttled.status_code, 429)
             self.assertEqual(throttled.headers["Retry-After"], "15")
@@ -201,9 +201,9 @@ class VehicleTrackingTests(TestCase):
     def test_live_error_has_no_mock_fallback_and_consumes_attempt_budget(self):
         client = self.live(checks=1)
         client.get(TRIPS)
-        with patch("SCHOOL.backend.vehicle_tracking.retrieve_fleet_vehicle",
+        with patch("backend.vehicle_tracking.retrieve_fleet_vehicle",
                    side_effect=cartrack.CartrackError("The Cartrack request timed out.")), \
-                patch("SCHOOL.backend.vehicle_tracking.retrieve_mock") as mock:
+                patch("backend.vehicle_tracking.retrieve_mock") as mock:
             response = self.track(client, "trip-1")
             self.assertEqual(response.status_code, 502)
             self.assertNotIn("coordinates", response.get_json())
@@ -213,7 +213,7 @@ class VehicleTrackingTests(TestCase):
     def test_retrieval_failure_invalidates_previous_assignment(self):
         app = self.mock.application
         self.mock.get(TRIPS)
-        with patch("SCHOOL.backend.trips_api.build_daily_schedule", side_effect=ValueError):
+        with patch("backend.trips_api.build_daily_schedule", side_effect=ValueError):
             self.assertEqual(self.mock.get(TRIPS).status_code, 500)
         self.assertEqual(self.track(self.mock, "DEMO-003").status_code, 403)
         with self.mock.get("/SCHOOL/singapore-map.json") as response:

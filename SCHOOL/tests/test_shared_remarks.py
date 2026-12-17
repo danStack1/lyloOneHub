@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from SCHOOL.backend import create_app
-from SCHOOL.backend.internal_remarks import shared_remark_key
+from backend import create_app
+from backend.internal_remarks import shared_remark_key
 
 
 class SharedRemarksTests(TestCase):

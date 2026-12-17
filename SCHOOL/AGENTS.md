@@ -36,20 +36,17 @@ Act as my technical collaborator and mentor.
 - Maintain project documentation. Keep DESIGN.md aligned with UI conventions and ROADMAP.md aligned with changes to planned work.
 - Recommend Git checkpoints after significant changes.
 
-Run the relevant PowerShell commands from the parent repository root (lyloOneHub) after following the setup in its README.md.
+Run the relevant PowerShell commands from the SCHOOL folder after following the setup in its README.md.
 
 ~~~powershell
-# School backend
-& .\.venv\Scripts\python.exe -m unittest discover -s SCHOOL/tests -v
-
-# Shared Python integrations
+# School backend and integrations
 & .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 
 # Passenger counts, vehicle maps and tracking refresh
-node --test tests/test_trip_pax.cjs tests/test_vehicle_map.cjs tests/test_vehicle_refresh.cjs
+node --test tests/test_trip_pax.cjs tests/test_vehicle_map.cjs tests/test_vehicle_refresh.cjs tests/tracking-map.test.cjs
 
 # Local dashboard
-& .\.venv\Scripts\python.exe -m SCHOOL.backend
+& .\.venv\Scripts\python.exe -m backend
 ~~~
 
 For UI changes, open [Daily Trips](http://127.0.0.1:5000/SCHOOL/#daily-trips), navigate to the affected view and check desktop and phone widths. For retrieval changes, check populated, empty and error states.

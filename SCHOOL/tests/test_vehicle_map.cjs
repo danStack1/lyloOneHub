@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { STREET_ZOOM, DEFAULT_TILE_URL, createTileStatus } = require("../SCHOOL/vehicle-map.js");
+const { STREET_ZOOM, DEFAULT_TILE_URL, createTileStatus } = require("../vehicle-map.js");
 
 test("street maps use OneMap's documented Default endpoint and zoom bounds", () => {
   assert.equal(DEFAULT_TILE_URL, "https://www.onemap.gov.sg/maps/tiles/Default/{z}/{x}/{y}.png");
